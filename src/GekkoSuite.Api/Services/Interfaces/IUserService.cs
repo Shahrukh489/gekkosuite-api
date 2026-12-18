@@ -48,12 +48,11 @@ public interface IUserService
 
     /// <summary>
     /// Creates an organization user: a login plus a live ORGANIZATION membership under the given role.
-    /// Generates a one-time temporary password (there is no invite-email flow yet — docs/auth.md's
-    /// Security Review Notes) and returns it alongside the created user's safe view. Throws
-    /// BadRequestException for invalid input or an unassignable role, ConflictException if the email is
-    /// already taken.
+    /// The account starts with an unusable random password; the user sets their own through the emailed
+    /// set-password link (IAccountSetupService). Throws BadRequestException for invalid input or an
+    /// unassignable role, ConflictException if the email is already taken.
     /// </summary>
-    Task<(UserDto User, string TemporaryPassword)> CreateUserAsync(CreateUserDto dto);
+    Task<UserDto> CreateUserAsync(CreateUserDto dto);
 
     /// <summary>
     /// Updates the given fields on a live organization user (null fields are left unchanged). Returns

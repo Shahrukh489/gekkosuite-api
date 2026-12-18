@@ -1,3 +1,4 @@
+using GekkoSuite.Api.Entities;
 using GekkoSuite.Api.Enums;
 
 namespace GekkoSuite.Api.Dtos;
@@ -13,13 +14,23 @@ public class CreateOrderDto
     /// <summary>The store the sale was rung up at.</summary>
     public Guid StoreId { get; set; }
 
-    /// <summary>The cashier who rang the sale.</summary>
-    public Guid SoldByUserId { get; set; }
+    /// <summary>The cashier who rang the sale; null for a dealer-portal order, which no staff member rang.</summary>
+    public Guid? SoldByUserId { get; set; }
 
-    /// <summary>The customer this sale is attached to; null for a walk-in sale.</summary>
+    /// <summary>The store_customer this sale is attached to; null for a walk-in sale.</summary>
     public Guid? CustomerId { get; set; }
 
-    /// <summary>How the sale was paid.</summary>
+    /// <summary>Where the order came from: POS (a register) or DEALER_PORTAL.</summary>
+    public SalesChannel Channel { get; set; } = SalesChannel.POS;
+
+    /// <summary>Dealer orders only: the BUSINESS customer the order is for (sales_order.customer_id).</summary>
+    public Guid? DealerCustomerId { get; set; }
+
+    /// <summary>Dealer orders only: the customer_contact who placed it.</summary>
+    public Guid? PlacedByContactId { get; set; }
+
+    /// <summary>How the sale was paid, summarized — the single method if there's one payment line,
+    /// SPLIT if there are two. Written to sales_order.payment_method as the fast-path summary.</summary>
     public PaymentMethod PaymentMethod { get; set; }
 
     /// <summary>Sum of line (unit price × quantity), computed server-side.</summary>
@@ -36,6 +47,66 @@ public class CreateOrderDto
 
     /// <summary>The priced, validated lines to write.</summary>
     public List<CreateOrderLineDto> Lines { get; set; } = [];
+
+    /// <summary>The validated payment breakdown to write — one row per tender, always at least one,
+    /// amounts already confirmed to sum to Total.</summary>
+    public List<CreateOrderPaymentDto> Payments { get; set; } = [];
+
+    /// <summary>
+    /// When true, nothing is written if any stock-tracked line would take its product below zero — checked
+    /// under the store's checkout lock, so two orders racing for the last units can't both succeed. Dealer
+    /// orders set it (the portal promises no overselling); register sales leave it off, as overselling there
+    /// is allowed by design (product.md).
+    /// </summary>
+    public bool RejectOversell { get; set; }
+
+    /// <summary>
+    /// Set for orders billed on account: the order also becomes an invoice (ar_invoice) dated this day, in
+    /// the same transaction. Null = no invoice (register sales).
+    /// </summary>
+    public DateOnly? InvoiceDate { get; set; }
+
+    /// <summary>The invoice's due date (InvoiceDate + the dealer's terms). Required with InvoiceDate.</summary>
+    public DateOnly? InvoiceDueDate { get; set; }
+
+    /// <summary>
+    /// Dealer orders over the credit limit (1_0_19.sql): placed OPEN with approval_status PENDING instead of
+    /// COMPLETED. Stock is still taken (held); leave InvoiceDate null, as the invoice is made on approval.
+    /// </summary>
+    public bool RequiresApproval { get; set; }
+
+    /// <summary>Dealer orders only (1_0_25): the dealer's purchase-order number.</summary>
+    public string? PurchaseOrderNumber { get; set; }
+
+    /// <summary>Dealer orders only: the dealer's note to the supplier.</summary>
+    public string? DealerNote { get; set; }
+
+    /// <summary>Dealer orders only (1_0_28): the address it ships to, copied onto the order. Null = none chosen.</summary>
+    public ShippingAddressEntity? ShipTo { get; set; }
+
+    /// <summary>Dealer orders only (1_0_30): SHIP or PICKUP.</summary>
+    public string? FulfillmentMethod { get; set; }
+
+    /// <summary>
+    /// Pay-first dealer orders (1_0_23.sql): placed OPEN with prepayment_status AWAITING, stock held, no invoice,
+    /// until the dealer pays by card on Stripe's page. Leave InvoiceDate null; the invoice is made when it's paid.
+    /// </summary>
+    public bool AwaitingPayment { get; set; }
+
+    /// <summary>Why it needs approval, for staff (e.g. balance, order total and limit).</summary>
+    public string? ApprovalReason { get; set; }
+}
+
+public class CreateOrderPaymentDto
+{
+    /// <summary>CASH or CARD — never SPLIT.</summary>
+    public PaymentMethod Method { get; set; }
+
+    /// <summary>How much of the order total this tender covers.</summary>
+    public decimal Amount { get; set; }
+
+    /// <summary>Cash only: what was physically handed over, for change-due. Null for card.</summary>
+    public decimal? Tendered { get; set; }
 }
 
 public class CreateOrderLineDto

@@ -594,62 +594,46 @@ the **floor below that**: even if a hand-written query forgets its tenant filter
 refuses to return rows from another tenant. App scoping is the first line; RLS is the can't-be-wrong
 backstop, so a single sloppy query can't cause a cross-tenant leak.
 
-How it works: each request, after auth, sets the verified tenant from the request context onto the DB
-session, and a policy on every tenant-scoped table filters to it automatically.
+**Built 2026-12-14 in `1_0_20.sql`.** What it does, and why each piece is shaped the way it is:
+
+| Piece | What | Why |
+|---|---|---|
+| App role | The API connects as `gekkosuite_app`: not a superuser, not the tables' owner, no `BYPASSRLS` | Superusers and owners skip RLS **silently**. Migrations and seed scripts keep using `postgres` |
+| Tenant | `BaseRepository` opens a transaction and runs `set_config('app.current_org', …, true)` (= `SET LOCAL`) | Transaction-scoped, so it can't leak to the next request on a pooled connection |
+| Policy | One shape on every tenant table: `organization_id = app_current_org()`, for reads (`USING`) and writes (`WITH CHECK`); `ENABLE` + `FORCE` | The org is the tenant (CLAUDE.md). Store narrowing stays in the app: a store isn't a tenant, and a wrong store policy would silently hide rows from org-wide screens |
+| Nothing set | `app_current_org()` is NULL → no rows, every write refused | Fails closed |
+| Child tables | `sales_order_product`, `sales_order_payment`, `sales_order_return_product`, `purchase_order_product`, `inventory_check_product`, `price_tier_product`, `customer_business_detail`, `membership_assignment`, `ar_payment_allocation` carry their **own** `organization_id`: `DEFAULT app_current_org()`, `NOT NULL`, and a composite FK `(parent_key, organization_id)` → the parent's | The repositories insert a parent and its lines in **one statement** (`WITH ins_order AS (INSERT …) INSERT INTO sales_order_product …`). A statement can't see its own inserted rows, so a policy that looks the parent up rejects every such insert. The composite FK (checked at statement end) guarantees a line's org is its parent's |
+| Seed fallback | `BEFORE INSERT` trigger `fill_organization_from_parent` copies the parent's org when none was given | `local/mock_data.sql` and `seed-lumen-labz.mjs` insert lines as `postgres` without setting a tenant |
+| `role` | `organization_id IS NULL OR = current org` to read, own org only to write | System roles (NULL org) are shared by every org but editable by none |
+| `role_permission` | Checks its `role` (no own `organization_id`: system roles have none to give) | Nothing inserts a role and its permissions in one statement |
+| Pre-tenant lookups | `QuerySingleOrDefaultUnscopedAsync` / `QueryUnscopedAsync` run in a `READ ONLY` transaction with `app.unscoped = 'on'`; extra `FOR SELECT` policies open only `user_account`, `account_setup_token`, `organization`, `customer_contact`, `customer`, `store`, `organization_logo` | Staff login by email, the set-password token, dealer login across orgs and the public logo run before the org is known. Read-only, so the flag can never be paired with a write |
+| No RLS | `permission`, `offering`, `feature`, `offering_feature` (global catalog); `schemaversions` is revoked from the app role | No tenant to filter on |
 
 ```sql
--- 1. The app connects as a NON-superuser, NON-owner role. Superusers and table owners BYPASS RLS,
---    so the app role must be neither, or the whole mechanism is silently skipped.
---    (Run migrations/admin as a separate privileged role; the request path uses this one.)
-CREATE ROLE app_user LOGIN;
-
--- 2. Per request (inside the request's transaction), set the verified tenant from the context.
---    SET LOCAL = transaction-scoped, so it resets at commit/rollback and CANNOT leak across a
---    pooled connection to the next request (the classic RLS footgun). Never set from client input.
---    SET LOCAL app.current_org   = <context.organizationId>;
---    SET LOCAL app.current_store = <context.storeId or NULL>;
-
--- 3. Enable + FORCE RLS on every tenant-scoped table, then a policy filtering to the session tenant.
---    FORCE so even the table owner is subject to it. Example for an org-scoped and a store-scoped table:
-
-ALTER TABLE supplier ENABLE ROW LEVEL SECURITY;
-ALTER TABLE supplier FORCE  ROW LEVEL SECURITY;
-CREATE POLICY supplier_tenant ON supplier
-    USING (organization_id = current_setting('app.current_org')::uuid);
-
-ALTER TABLE sales_order ENABLE ROW LEVEL SECURITY;
-ALTER TABLE sales_order FORCE  ROW LEVEL SECURITY;
-CREATE POLICY sales_order_tenant ON sales_order
-    USING (store_id = current_setting('app.current_store')::uuid);
-
--- The store-level copies are always store-scoped; the shared records are org-scoped (so every store
--- in the org can resolve them). Both carry organization_id, so both are safe under RLS either way.
-ALTER TABLE store_customer ENABLE ROW LEVEL SECURITY;
-ALTER TABLE store_customer FORCE  ROW LEVEL SECURITY;
-CREATE POLICY store_customer_tenant ON store_customer
-    USING (store_id = current_setting('app.current_store')::uuid);
-
-ALTER TABLE customer ENABLE ROW LEVEL SECURITY;    -- the SHARED record
-ALTER TABLE customer FORCE  ROW LEVEL SECURITY;
-CREATE POLICY customer_tenant ON customer
-    USING (organization_id = current_setting('app.current_org')::uuid);
-
--- Apply the same pattern to every tenant-scoped table:
---   store-scoped (filter on store_id):        store_product, store_customer, sales_order,
---                                             sales_order_return, ...
---   org-scoped   (filter on organization_id): product (shared), customer (shared), supplier,
---                                             purchase_order, expense, role(custom), ...
--- Child/line tables (sales_order_product, ...) inherit isolation through their parent's FK, but add
--- a policy too if they can ever be queried directly.
+-- The pattern, for any NEW tenant table in a later migration (grants are automatic via
+-- ALTER DEFAULT PRIVILEGES in 1_0_20; the policy is not):
+ALTER TABLE thing ENABLE ROW LEVEL SECURITY;
+ALTER TABLE thing FORCE  ROW LEVEL SECURITY;
+CREATE POLICY thing_tenant ON thing
+    USING (organization_id = app_current_org())
+    WITH CHECK (organization_id = app_current_org());
+-- A new line table: give it organization_id DEFAULT app_current_org() NOT NULL plus the composite FK
+-- and the fill_organization_from_parent trigger, like the nine above.
 ```
 
 Notes:
 
 - **Defense in depth, not a replacement** — keep the app-level scoping; RLS catches the query that slips.
-- **org vs store context** — an org user acts with `app.current_org` set (and reaches store rows because
-  those stores are in their org — store policies can also allow `store.organization_id = app.current_org`);
-  a store action sets `app.current_store`. Pick one consistent policy shape per table and document it.
+- **Deploying:** after the migration, `ALTER ROLE gekkosuite_app LOGIN PASSWORD '…'` (out of band, never in
+  a migration) and switch the API's connection string to that role. Locally the dev-only password is
+  `gekkosuite_app` (README). If the API still connects as `postgres`, everything works and **nothing is
+  enforced** — check `SELECT current_user` from the app if in doubt.
 - **Migrations bypass RLS** by design (run as the owner/privileged role), so schema changes aren't blocked.
+- **Tested 2026-12-14** (local): with no org set nothing is visible; Dev Org sees its 39 store products and
+  Lumen Labz its 96; inserting another org's supplier, editing a system role, attaching a line to another
+  org's order (either way: claiming that org → policy, defaulting to your own → composite FK) are refused;
+  every staff and dealer GET returns what it did before; a dealer order, a new business customer and the
+  failed-login counter write fine.
 
 
 # Indexes

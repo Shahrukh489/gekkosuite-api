@@ -123,6 +123,57 @@ public class ProductService : IProductService
     }
 
     /// <inheritdoc />
+    public async Task<ProductDto?> AssignProductGroupAsync(Guid organizationId, Guid storeId, Guid productId, AssignProductGroupRequest request)
+    {
+        if (request.GroupId is not null && request.NewGroup is not null)
+        {
+            throw new BadRequestException("A product can join an existing group or start a new one, not both.");
+        }
+
+        if (request.GroupId is null && request.NewGroup is null)
+        {
+            throw new BadRequestException("Either a group to join or a new group to create is required.");
+        }
+
+        CreateProductGroupDto? newGroup = null;
+        if (request.NewGroup is not null)
+        {
+            var groupName = request.NewGroup.Name.Trim();
+            if (groupName.Length == 0)
+            {
+                throw new BadRequestException("A name is required for the new product group.");
+            }
+
+            newGroup = new CreateProductGroupDto
+            {
+                Name = groupName,
+                Description = NormalizeOptional(request.NewGroup.Description),
+                Category = NormalizeOptional(request.NewGroup.Category),
+                Brand = NormalizeOptional(request.NewGroup.Brand),
+                VariantOptionOneName = NormalizeOptional(request.NewGroup.VariantOptionOneName),
+                VariantOptionTwoName = NormalizeOptional(request.NewGroup.VariantOptionTwoName),
+                VariantOptionThreeName = NormalizeOptional(request.NewGroup.VariantOptionThreeName),
+            };
+        }
+
+        var dto = new AssignProductGroupDto
+        {
+            OrganizationId = organizationId,
+            StoreId = storeId,
+            ProductId = productId,
+            GroupId = request.GroupId,
+            NewGroup = newGroup,
+            VariantOptionOneValue = NormalizeOptional(request.VariantOptionOneValue),
+            VariantOptionTwoValue = NormalizeOptional(request.VariantOptionTwoValue),
+            VariantOptionThreeValue = NormalizeOptional(request.VariantOptionThreeValue),
+        };
+
+        ProductEntity? updated = await _productRepository.AssignProductGroupAsync(dto, DateTimeOffset.UtcNow);
+
+        return updated is null ? null : ProductDto.FromEntity(updated);
+    }
+
+    /// <inheritdoc />
     public async Task<ProductDto?> UpdateProductAsync(Guid organizationId, Guid storeId, Guid productId, UpdateProductRequest request)
     {
         string? name = request.Name?.Trim();

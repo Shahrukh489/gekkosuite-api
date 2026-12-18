@@ -85,7 +85,40 @@ Rules are guarded in up to three layers, and docs reflect this pattern — keep 
   (business) accounts: a shared `customer` core + `customer_type`, a `customer_business_detail` table for
   business-only fields (tax ID, billing terms, credit limit), and `customer_contact` for the multiple
   people who can buy on one business account. Includes compliance notes (exemption certificates, PII
-  minimization, PCI-DSS, consent tracking). Nothing in it is built yet.
+  minimization, PCI-DSS, consent tracking). Its schema is migrated (`1_0_11.sql`); the BUSINESS side backs the staff Dealers screens and dealer login (`docs/dealer-portal.md`), the POS still uses `store_customer`.
+- `docs/inventory.md` — plan for stocktakes/physical inventory counts: a `inventory_check` +
+  `inventory_check_product` header/line pattern (same shape as orders/returns) that gives the existing
+  "manual stock correction" flow (`docs/product.md`) an audit trail — who counted what, and what
+  changed. Nothing in it is built yet.
+- `docs/dealer-portal.md` — plan for a **separate, external** app that lets a B2B dealer browse one
+  store's real catalog and place real orders against it. Builds on `docs/customers.md`'s BUSINESS
+  customer model plus a new, deliberately non-RBAC dealer auth pipeline — a dealer is not a
+  `user_account`/membership at all. Build steps 1–6 are done, plus dealer price tiers (schema `1_0_11`–`1_0_16`, staff Dealers screens, dealer login, home-store catalog + ordering on account, the `gekkosuite-dealer-portal` app wired to the API); step 7's IDOR review and RLS are done too (`1_0_20`).
+
+- `docs/branding.md` — the organization logo: one PNG per org in `organization_logo` (`1_0_17.sql`),
+  uploaded by `organization:edit` holders, re-encoded by SkiaSharp (no SVG), served publicly at
+  `GET /branding/{organizationId}/logo?v=…`; shown in the staff sidebar and the dealer portal.
+
+- `docs/invoices.md` — dealer-order invoice PDFs: rendered on request (never stored) by `InvoicePdfRenderer`
+  through the dependency-free `PdfBuilder` (built-in Helvetica, nothing embedded), downloadable from the
+  portal and emailed to the ordering contact; what's printed and what isn't yet.
+
+- `docs/accounts-receivable.md` — dealer invoices, payments and balances: every account-billed dealer order is
+  an invoice due by the dealer's terms; staff record payments (applied oldest-first, voided not deleted); balance,
+  aging and status are derived, never stored. Orders over the credit limit wait for staff approval (`1_0_19`).
+  Steps 1–2 of 4 built; statements and online pay next.
+
+- `docs/shipments.md` — dealer-order shipments (`1_0_26`): several per order, carrier + tracking + up to 5
+  photos, dealer emailed; staff **Shipping** screens, signed photo URLs.
+
+- `docs/easypost.md` — buying shipping labels through each client org's own EasyPost account (they pay EasyPost).
+  Step 1 built (`1_0_27`): connect by pasted API key, stored AES-GCM-encrypted (`SecretProtector`,
+  `SECRETS_ENCRYPTION_KEY`); Forge sub-accounts later. Dealer shipping addresses + order ship-to copy built (`1_0_28`). Plan for
+  rates/buy/print/void and tracking webhooks.
+
+- `docs/next-steps.md` — **start here when resuming the dealer-portal / B2B work**: what's built, the catalog
+  decision (home store, made 2026-12-13), the remaining build steps, missing data (real stores/products, Lumen Labz, tier
+  pricing), smaller follow-ups, and the going-live checklist (migrations, permissions, SMTP, secrets).
 
 When editing docs, keep the heavy cross-referencing between files intact (they cite each other by
 name), and preserve the existing voice: worked examples, tables, and explicit "why this matters" notes.

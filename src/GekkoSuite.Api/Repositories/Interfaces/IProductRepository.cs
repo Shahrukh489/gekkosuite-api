@@ -32,4 +32,12 @@ public interface IProductRepository
     /// updated group, or null if no live group matches.
     /// </summary>
     public Task<StoreProductGroupEntity?> UpdateProductGroupAsync(UpdateProductGroupDto dto, DateTimeOffset now);
+
+    /// <summary>
+    /// Turns a live standalone product into a variant — joins an existing group (dto.GroupId) or creates
+    /// a new one together with this product as its first variant (dto.NewGroup). Returns the updated
+    /// row, or null if no live product matches. Throws BadRequestException if the product is already
+    /// grouped, or if dto.GroupId doesn't resolve to a live group at this store.
+    /// </summary>
+    public Task<ProductEntity?> AssignProductGroupAsync(AssignProductGroupDto dto, DateTimeOffset now);
 }

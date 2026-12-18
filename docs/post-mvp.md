@@ -12,6 +12,9 @@ and create all products and employees easily
 
 # FEATURE: Customer login portal
 
+Superseded by `docs/dealer-portal.md`, which has the actual plan (a separate external app, B2B-only for
+now — a general-purpose retail-customer login portal is a further-out, not-yet-planned extension of it).
+
 
 # FEATURE: ABAC Conditions on a permission (limits like "refund up to $500") — stretch goal (maybe MVP)
 

@@ -1,18 +1,22 @@
 namespace GekkoSuite.Api.Dtos;
 
 /// <summary>
-/// The API-out shape for a just-created user: UserDto's client-safe fields plus the one-time
-/// temporary password. There is no invite-email flow yet (docs/auth.md's Security Review Notes), so
-/// this is the only moment the plaintext password exists outside the hash — it must be handed to the
-/// new user out of band and is never returned again.
+/// The API-out shape for a just-created user: UserDto's client-safe fields plus how the set-password
+/// invite went. No password is ever returned — the user chooses their own through the emailed link.
 /// </summary>
 public class CreateUserResponse : UserDto
 {
-    /// <summary>The generated temporary password, in plaintext, shown once.</summary>
-    public string TemporaryPassword { get; set; } = string.Empty;
+    /// <summary>
+    /// The invite email's outcome. Null if it couldn't even be attempted (e.g. the app URL isn't
+    /// configured); staff can retry with "Resend invite".
+    /// </summary>
+    public InviteResultDto? Invite { get; set; }
 
-    /// <summary>Builds the response from the created user's safe Dto plus its one-time password.</summary>
-    public static CreateUserResponse FromUserDto(UserDto user, string temporaryPassword)
+    /// <summary>Builds the response from the created user's safe Dto plus the invite outcome.</summary>
+    /// <param name="user">The created user.</param>
+    /// <param name="invite">How the invite went, or null if it wasn't attempted.</param>
+    /// <returns>The response.</returns>
+    public static CreateUserResponse FromUserDto(UserDto user, InviteResultDto? invite)
     {
         return new CreateUserResponse
         {
@@ -24,7 +28,7 @@ public class CreateUserResponse : UserDto
             IsActive = user.IsActive,
             UserType = user.UserType,
             Memberships = user.Memberships,
-            TemporaryPassword = temporaryPassword,
+            Invite = invite,
         };
     }
 }

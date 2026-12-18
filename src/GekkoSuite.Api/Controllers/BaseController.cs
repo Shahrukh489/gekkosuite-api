@@ -19,6 +19,11 @@ public class BaseController : ControllerBase
     /// (including ValidationException, which marks a server-side invariant) is logged and hidden
     /// behind a generic 500.
     /// </summary>
+    /// <remarks>[NonAction]: a public controller method is otherwise an endpoint at the controller's route, and two
+    /// controllers sharing a route then make every request there (e.g. a CORS preflight) ambiguous.</remarks>
+    /// <param name="ex">The exception.</param>
+    /// <returns>The response.</returns>
+    [NonAction]
     public ActionResult ErrorResponse(Exception ex)
     {
         if (ex is BadRequestException badRequestException)

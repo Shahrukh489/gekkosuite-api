@@ -22,6 +22,12 @@ public class OrganizationDto
     /// <summary>When the org was created (stored UTC).</summary>
     public DateTimeOffset CreatedAt { get; set; }
 
+    /// <summary>The org's logo, relative to the API's base URL (GET /branding/{id}/logo?v=…); null if it has none.</summary>
+    public string? LogoPath { get; set; }
+
+    /// <summary>The org's logo for dark backgrounds (GET /branding/{id}/logo?variant=dark); null if it has none, then LogoPath is used there too.</summary>
+    public string? DarkLogoPath { get; set; }
+
     /// <summary>The org's live subscriptions (billing detail); omitted when it has none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<SubscriptionDto>? Subscriptions { get; set; }
@@ -46,6 +52,8 @@ public class OrganizationDto
             Description = organizationEntity.Description,
             BillingStatus = organizationEntity.BillingStatus,
             CreatedAt = organizationEntity.CreatedAt,
+            LogoPath = BrandingPaths.LogoPath(organizationEntity.OrganizationId, organizationEntity.LogoUpdatedAt),
+            DarkLogoPath = BrandingPaths.LogoPath(organizationEntity.OrganizationId, organizationEntity.DarkLogoUpdatedAt, LogoVariant.DARK),
             Subscriptions = organizationEntity.Subscriptions.Count > 0
                 ? SubscriptionDto.FromEntityList(organizationEntity.Subscriptions)
                 : null,

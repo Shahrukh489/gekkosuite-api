@@ -23,7 +23,12 @@ public class AuthenticationMiddleware
         // check if its a public api with [AllowAnonymous]
         var isAnonymous = context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null;
 
-        if (!isAnonymous)
+        // Dealer-portal endpoints aren't staff endpoints: their own scheme and policy ([DealerAuthenticated])
+        // authenticate and authorize them in UseAuthorization. This gate checks staff tokens only, so a
+        // dealer request must not be turned away here for lacking a staff organization claim.
+        var isDealerEndpoint = context.GetEndpoint()?.Metadata.GetMetadata<GekkoSuite.Api.Policies.DealerAuthenticatedAttribute>() is not null;
+
+        if (!isAnonymous && !isDealerEndpoint)
         {
             var route = $"{context.Request.Method} {context.Request.Path}";
 

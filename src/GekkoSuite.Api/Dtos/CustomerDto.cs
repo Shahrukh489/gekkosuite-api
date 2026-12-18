@@ -22,6 +22,9 @@ public class CustomerDto
     /// <summary>Opt-in flag for the store's loyalty/marketing list.</summary>
     public bool IsActive { get; set; }
 
+    /// <summary>Running store-credit balance at this store — see docs/returns.md's Phase 1a.</summary>
+    public decimal StoreCreditBalance { get; set; }
+
     /// <summary>When the customer was first added at this store (stored UTC).</summary>
     public DateTimeOffset CreatedAt { get; set; }
 
@@ -41,6 +44,7 @@ public class CustomerDto
             Email = customerEntity.Email,
             Phone = customerEntity.Phone,
             IsActive = customerEntity.IsActive,
+            StoreCreditBalance = customerEntity.StoreCreditBalance,
             CreatedAt = customerEntity.CreatedAt,
             UpdatedAt = customerEntity.UpdatedAt,
         };

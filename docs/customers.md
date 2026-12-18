@@ -2,7 +2,16 @@
 
 What fields a customer record actually needs, and why a flat "name / email / phone" row — which is
 all `store_customer` has today — stops being enough once a **business** account (not just a person) can
-be a customer. Nothing here is built yet; it's the plan, in the same spirit as `docs/returns.md`.
+be a customer.
+
+> **Status:** the schema below is migrated (`tools/GekkoSuite.Database/Migrations/1_0_11.sql`, driven
+> by `docs/dealer-portal.md`), with these deviations: `store_credit_balance` stays on `store_customer`
+> where `1_0_10.sql` put it; `customer_contact` also carries `organization_id`; `billing_terms` is
+> CHECK-constrained; email uniqueness ignores case and soft-deleted rows; and triggers enforce that
+> contacts and business details only sit on a BUSINESS customer in the same organization. BUSINESS
+> customers are managed through the staff **Dealers** screens (`BusinessCustomerController`), and their
+> contacts sign in to the dealer portal (`docs/dealer-portal.md`); INDIVIDUAL customers aren't used yet,
+> and `store_customer` (the POS's table) is not linked to `customer`.
 
 
 ## Where things stand today

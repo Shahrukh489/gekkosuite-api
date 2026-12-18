@@ -1,4 +1,5 @@
 using GekkoSuite.Api.Dtos;
+using GekkoSuite.Api.Enums;
 
 namespace GekkoSuite.Api.Services;
 
@@ -23,13 +24,28 @@ public interface IOrderService
     Task<OrderDto> CreateOrderAsync(Guid organizationId, Guid storeId, Guid soldByUserId, CreateOrderRequest request);
 
     /// <summary>
-    /// Summarizes the store's day for the dashboard: today's sales/transactions/items, plus its most
-    /// recent completed sales.
+    /// Summarizes the store for the dashboard over the given period: sales/transactions/items, a
+    /// bucketed sales trend, plus its most recent completed sales.
     /// </summary>
-    Task<DashboardSummaryDto> GetStoreDashboardSummaryAsync(Guid organizationId, Guid storeId);
+    Task<DashboardSummaryDto> GetStoreDashboardSummaryAsync(Guid organizationId, Guid storeId, DashboardPeriod period);
 
     /// <summary>
-    /// Summarizes the org's day across every store for the org dashboard.
+    /// Summarizes the org across every store for the org dashboard over the given period.
     /// </summary>
-    Task<OrganizationDashboardSummaryDto> GetOrganizationDashboardSummaryAsync(Guid organizationId);
+    Task<OrganizationDashboardSummaryDto> GetOrganizationDashboardSummaryAsync(Guid organizationId, DashboardPeriod period);
+
+    /// <summary>
+    /// Lists every return processed at the given store, newest first.
+    /// </summary>
+    Task<List<ReturnDto>> GetStoreReturnsAsync(Guid organizationId, Guid storeId);
+
+    /// <summary>
+    /// Processes a return against a completed sale: validates the requested lines against what's
+    /// actually still returnable, prices them from the original order's own snapshot, and writes a
+    /// completed return — restocking flagged lines and, for a STORE_CREDIT refund, crediting the
+    /// customer's balance. Returns null if the order doesn't exist at this store. Throws
+    /// BadRequestException for an uncompleted/non-existent-line/over-quantity return, an invalid refund
+    /// method, or STORE_CREDIT against a walk-in sale.
+    /// </summary>
+    Task<ReturnDto?> CreateReturnAsync(Guid organizationId, Guid storeId, Guid orderId, Guid processedByUserId, CreateReturnRequest request);
 }

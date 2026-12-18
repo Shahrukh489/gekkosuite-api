@@ -20,6 +20,8 @@ public class OrganizationRepository : BaseRepository, IOrganizationRepository
                 o.description AS Description,
                 o.billing_status::text AS BillingStatus,
                 o.created_at AS CreatedAt,
+                (SELECT l.updated_at FROM organization_logo l WHERE l.organization_id = o.organization_id AND l.variant = 'LIGHT') AS LogoUpdatedAt,
+                (SELECT l.updated_at FROM organization_logo l WHERE l.organization_id = o.organization_id AND l.variant = 'DARK') AS DarkLogoUpdatedAt,
                 COALESCE(
                     (SELECT json_agg(
                                 json_build_object(

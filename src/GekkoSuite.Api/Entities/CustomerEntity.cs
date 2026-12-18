@@ -23,6 +23,10 @@ public class CustomerEntity
     /// <summary>Opt-in flag for the store's loyalty/marketing list.</summary>
     public bool IsActive { get; set; }
 
+    /// <summary>Running store-credit balance at this store, only moved by a STORE_CREDIT return
+    /// (credit) — see docs/returns.md's Phase 1a.</summary>
+    public decimal StoreCreditBalance { get; set; }
+
     /// <summary>When the customer was first added at this store (stored UTC).</summary>
     public DateTimeOffset CreatedAt { get; set; }
 

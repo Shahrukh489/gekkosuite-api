@@ -24,6 +24,7 @@ public class CustomerRepository : BaseRepository, ICustomerRepository
                 email AS Email,
                 phone AS Phone,
                 is_active AS IsActive,
+                store_credit_balance AS StoreCreditBalance,
                 created_at AS CreatedAt,
                 updated_at AS UpdatedAt
             FROM store_customer
@@ -56,6 +57,7 @@ public class CustomerRepository : BaseRepository, ICustomerRepository
                 email AS Email,
                 phone AS Phone,
                 is_active AS IsActive,
+                store_credit_balance AS StoreCreditBalance,
                 created_at AS CreatedAt,
                 updated_at AS UpdatedAt
             """;

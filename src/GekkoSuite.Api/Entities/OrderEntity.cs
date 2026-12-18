@@ -25,6 +25,12 @@ public class OrderEntity
     /// <summary>The user (cashier) who rang the sale; null if unknown.</summary>
     public Guid? SoldByUserId { get; set; }
 
+    /// <summary>POS (rung at a register) or DEALER_PORTAL (placed by a dealer in the portal).</summary>
+    public SalesChannel Channel { get; set; }
+
+    /// <summary>Dealer orders only: the dealer (BUSINESS customer) it was placed for; null for a POS sale.</summary>
+    public string? DealerName { get; set; }
+
     /// <summary>OPEN | COMPLETED | VOIDED.</summary>
     public OrderStatus Status { get; set; }
 
@@ -48,4 +54,8 @@ public class OrderEntity
 
     /// <summary>The order's line items (folded from json_agg); only populated on a single-order read.</summary>
     public List<OrderProductEntity> Lines { get; set; } = [];
+
+    /// <summary>The order's payment breakdown (folded from json_agg); only populated on a single-order
+    /// read. Always at least one entry once populated — even a single-tender sale has one row here.</summary>
+    public List<SalesOrderPaymentEntity> Payments { get; set; } = [];
 }

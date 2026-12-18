@@ -1,3 +1,5 @@
+Dealer portal / B2B / invite emails: see docs/next-steps.md for what is done and what is next.
+
 the api design 
 final doc review
 ux mockup high level

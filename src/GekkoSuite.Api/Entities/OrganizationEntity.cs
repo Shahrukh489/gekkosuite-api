@@ -19,6 +19,12 @@ public class OrganizationEntity
     /// <summary>When the org was created (stored UTC).</summary>
     public DateTimeOffset CreatedAt { get; set; }
 
+    /// <summary>When the org's logo was uploaded; null if it has none.</summary>
+    public DateTimeOffset? LogoUpdatedAt { get; set; }
+
+    /// <summary>When the org's logo for dark backgrounds was uploaded; null if it has none.</summary>
+    public DateTimeOffset? DarkLogoUpdatedAt { get; set; }
+
     /// <summary>The org's live subscriptions (folded from json_agg); empty if none.</summary>
     public List<SubscriptionEntity> Subscriptions { get; set; } = [];
 }

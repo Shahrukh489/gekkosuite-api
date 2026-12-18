@@ -16,6 +16,17 @@
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.9" />
     <!-- Argon2id password hashing (memory-hard, OWASP's first-choice KDF) -->
     <PackageReference Include="Konscious.Security.Cryptography.Argon2" Version="1.3.1" />
+    <!-- Decodes, resizes and re-encodes uploaded organization logos (MIT; native Skia for Windows/macOS included) -->
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <!-- Skia's native library for Linux hosts/containers, with no system font/graphics packages needed -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+    <PackageReference Include="Stripe.net" Version="53.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Dev-only settings (a local dev JWT secret, localhost URLs) never go to a server: production config comes from
+         App Service settings (handouts/src/azure-guide.html). -->
+    <Content Update="appsettings.Development.json;appsettings.Local.json" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
 </Project>

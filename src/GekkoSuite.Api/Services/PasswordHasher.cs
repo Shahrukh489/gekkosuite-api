@@ -31,8 +31,13 @@ public static class PasswordHasher
     }
 
     /// <summary>
-    /// Checks a plaintext password against a stored "base64(salt):base64(hash)" hash.
+    /// Checks a plaintext password against a stored "base64(salt):base64(hash)" hash. A malformed stored
+    /// value never matches rather than throwing — dealer sign-in checks one email's logins at several
+    /// organizations, and one bad row mustn't break sign-in to the others.
     /// </summary>
+    /// <param name="password">The plaintext password.</param>
+    /// <param name="storedHashPassword">The stored hash.</param>
+    /// <returns>True if they match.</returns>
     public static bool VerifyPassword(string password, string storedHashPassword)
     {
         var parts = storedHashPassword.Split(':');
@@ -41,8 +46,18 @@ public static class PasswordHasher
             return false;
         }
 
-        var salt = Convert.FromBase64String(parts[0]);
-        var expectedHash = Convert.FromBase64String(parts[1]);
+        byte[] salt;
+        byte[] expectedHash;
+        try
+        {
+            salt = Convert.FromBase64String(parts[0]);
+            expectedHash = Convert.FromBase64String(parts[1]);
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+
         var actualHash = HashWithSalt(password, salt);
 
         // Fixed-time comparison so a mismatch can't be timed to leak how many leading bytes matched.

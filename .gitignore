@@ -215,3 +215,5 @@ FakesAssemblies/
 
 # JetBrains Rider
 *.sln.iml
+# Development emails (set-password links) written by the API instead of being sent
+local/mail-outbox/

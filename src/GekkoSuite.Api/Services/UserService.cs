@@ -135,7 +135,7 @@ public class UserService : IUserService
     }
 
     /// <inheritdoc />
-    public async Task<(UserDto User, string TemporaryPassword)> CreateUserAsync(CreateUserDto dto)
+    public async Task<UserDto> CreateUserAsync(CreateUserDto dto)
     {
         var firstName = dto.FirstName.Trim();
         var lastName = dto.LastName.Trim();
@@ -185,10 +185,10 @@ public class UserService : IUserService
         var assignmentId = Guid.NewGuid();
         var now = DateTimeOffset.UtcNow;
 
-        // No invite-email flow exists yet (auth.md's Security Review Notes), so a random temporary
-        // password is generated here and returned once — it is never stored or logged in plaintext.
-        var temporaryPassword = PasswordHasher.GenerateTemporaryPassword();
-        var passwordHash = PasswordHasher.HashPassword(temporaryPassword);
+        // The new user chooses their own password through the emailed set-password link
+        // (AccountSetupService). Until then the account holds the hash of a random password nobody ever
+        // sees — user_account.password can't be empty, and this one can't be used to sign in.
+        var passwordHash = PasswordHasher.HashPassword(PasswordHasher.GenerateTemporaryPassword());
 
         var normalizedDto = new CreateUserDto
         {
@@ -210,7 +210,7 @@ public class UserService : IUserService
             throw new InvalidOperationException($"User {userId} was created but could not be read back.");
         }
 
-        return (createdUser, temporaryPassword);
+        return createdUser;
     }
 
     /// <inheritdoc />

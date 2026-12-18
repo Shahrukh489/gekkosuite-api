@@ -26,6 +26,15 @@ public interface IProductService
     Task<ProductDto?> UpdateProductAsync(Guid organizationId, Guid storeId, Guid productId, UpdateProductRequest request);
 
     /// <summary>
+    /// Turns a live standalone product into a variant — joins an existing group (request.GroupId) or
+    /// creates a new one together with this product as its first variant (request.NewGroup). Returns
+    /// the updated product, or null if no live product matches. Throws BadRequestException if neither
+    /// or both of GroupId/NewGroup are set, if the product is already grouped, or if GroupId doesn't
+    /// resolve to a live group at this store.
+    /// </summary>
+    Task<ProductDto?> AssignProductGroupAsync(Guid organizationId, Guid storeId, Guid productId, AssignProductGroupRequest request);
+
+    /// <summary>
     /// Updates the given fields on a live product group (unset fields are left unchanged). Returns the
     /// updated group summary, or null if no live group matches. Throws BadRequestException for a blank name.
     /// </summary>

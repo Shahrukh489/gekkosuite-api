@@ -362,4 +362,186 @@ public class ProductRepository : BaseRepository, IProductRepository
             now,
         });
     }
+
+    /// <inheritdoc />
+    public async Task<ProductEntity?> AssignProductGroupAsync(AssignProductGroupDto dto, DateTimeOffset now)
+    {
+        const string existingGroupSql = """
+            SELECT group_id AS GroupId FROM store_product
+            WHERE store_product_id = @productId AND store_id = @storeId AND organization_id = @organizationId AND NOT is_deleted
+            """;
+
+        ProductGroupCheckResult? existing = await QuerySingleOrDefaultAsync<ProductGroupCheckResult>(dto.OrganizationId, dto.StoreId, existingGroupSql, new
+        {
+            productId = dto.ProductId,
+            storeId = dto.StoreId,
+            organizationId = dto.OrganizationId,
+        });
+
+        if (existing is null)
+        {
+            return null;
+        }
+
+        if (existing.GroupId is not null)
+        {
+            throw new BadRequestException("This product is already part of a family.");
+        }
+
+        if (dto.NewGroup is not null)
+        {
+            return await AssignProductToNewGroupAsync(dto, now);
+        }
+
+        const string groupExistsSql = """
+            SELECT 1 FROM store_product_group
+            WHERE group_id = @groupId AND store_id = @storeId AND organization_id = @organizationId AND NOT is_deleted
+            """;
+
+        int? found = await QuerySingleOrDefaultAsync<int?>(dto.OrganizationId, dto.StoreId, groupExistsSql, new
+        {
+            groupId = dto.GroupId,
+            storeId = dto.StoreId,
+            organizationId = dto.OrganizationId,
+        });
+
+        if (found is null)
+        {
+            throw new BadRequestException("Group not found.");
+        }
+
+        string sql = $"""
+            WITH updated AS (
+                UPDATE store_product
+                SET group_id = @groupId, name = NULL, description = NULL, category = NULL, brand = NULL,
+                    variant_option_one_value = COALESCE(@variantOptionOneValue, variant_option_one_value),
+                    variant_option_two_value = COALESCE(@variantOptionTwoValue, variant_option_two_value),
+                    variant_option_three_value = COALESCE(@variantOptionThreeValue, variant_option_three_value),
+                    updated_at = @now
+                WHERE store_product_id = @productId
+                  AND store_id = @storeId
+                  AND organization_id = @organizationId
+                  AND group_id IS NULL
+                  AND NOT is_deleted
+                RETURNING *
+            )
+            SELECT
+                updated.store_product_id AS ProductId,
+                updated.store_id AS StoreId,
+                updated.organization_id AS OrganizationId,
+                {ResolvedProductColumns.Replace("sp.", "updated.")}
+            FROM updated
+            LEFT JOIN store_product_group spg ON updated.group_id = spg.group_id
+            """;
+
+        return await QuerySingleOrDefaultAsync<ProductEntity>(dto.OrganizationId, dto.StoreId, sql, new
+        {
+            productId = dto.ProductId,
+            storeId = dto.StoreId,
+            organizationId = dto.OrganizationId,
+            groupId = dto.GroupId,
+            variantOptionOneValue = dto.VariantOptionOneValue,
+            variantOptionTwoValue = dto.VariantOptionTwoValue,
+            variantOptionThreeValue = dto.VariantOptionThreeValue,
+            now,
+        });
+    }
+
+    /// <summary>
+    /// Creates a new store_product_group and makes an existing standalone product its first variant, in
+    /// one statement — a group is never created empty.
+    /// </summary>
+    private async Task<ProductEntity?> AssignProductToNewGroupAsync(AssignProductGroupDto dto, DateTimeOffset now)
+    {
+        Guid groupId = Guid.NewGuid();
+
+        const string sql = """
+            WITH new_group AS (
+                INSERT INTO store_product_group (
+                    group_id, store_id, organization_id, name, description, category, brand,
+                    variant_option_one_name, variant_option_two_name, variant_option_three_name,
+                    created_at, updated_at, is_deleted
+                )
+                VALUES (
+                    @groupId, @storeId, @organizationId, @groupName, @groupDescription, @groupCategory, @groupBrand,
+                    @groupVariantOptionOneName, @groupVariantOptionTwoName, @groupVariantOptionThreeName,
+                    @now, @now, FALSE
+                )
+                RETURNING *
+            ),
+            updated AS (
+                UPDATE store_product
+                SET group_id = (SELECT group_id FROM new_group),
+                    name = NULL, description = NULL, category = NULL, brand = NULL,
+                    variant_option_one_value = COALESCE(@variantOptionOneValue, variant_option_one_value),
+                    variant_option_two_value = COALESCE(@variantOptionTwoValue, variant_option_two_value),
+                    variant_option_three_value = COALESCE(@variantOptionThreeValue, variant_option_three_value),
+                    updated_at = @now
+                WHERE store_product_id = @productId
+                  AND store_id = @storeId
+                  AND organization_id = @organizationId
+                  AND group_id IS NULL
+                  AND NOT is_deleted
+                RETURNING *
+            )
+            SELECT
+                updated.store_product_id AS ProductId,
+                updated.store_id AS StoreId,
+                updated.organization_id AS OrganizationId,
+                COALESCE(updated.name, new_group.name) AS Name,
+                COALESCE(updated.description, new_group.description) AS Description,
+                updated.sku AS Sku,
+                updated.barcode AS Barcode,
+                COALESCE(updated.category, new_group.category) AS Category,
+                COALESCE(updated.brand, new_group.brand) AS Brand,
+                updated.group_id AS GroupId,
+                updated.variant_option_one_value AS VariantOptionOneValue,
+                updated.variant_option_two_value AS VariantOptionTwoValue,
+                updated.variant_option_three_value AS VariantOptionThreeValue,
+                new_group.name AS GroupName,
+                new_group.description AS GroupDescription,
+                new_group.category AS GroupCategory,
+                new_group.brand AS GroupBrand,
+                new_group.variant_option_one_name AS GroupVariantOptionOneName,
+                new_group.variant_option_two_name AS GroupVariantOptionTwoName,
+                new_group.variant_option_three_name AS GroupVariantOptionThreeName,
+                updated.price AS Price,
+                updated.cost AS Cost,
+                updated.stock AS Stock,
+                updated.is_taxable AS IsTaxable,
+                updated.tax_rate AS TaxRate,
+                updated.is_active AS IsActive,
+                updated.created_at AS CreatedAt,
+                updated.updated_at AS UpdatedAt
+            FROM updated, new_group
+            """;
+
+        return await QuerySingleOrDefaultAsync<ProductEntity>(dto.OrganizationId, dto.StoreId, sql, new
+        {
+            groupId,
+            productId = dto.ProductId,
+            storeId = dto.StoreId,
+            organizationId = dto.OrganizationId,
+            groupName = dto.NewGroup!.Name,
+            groupDescription = dto.NewGroup.Description,
+            groupCategory = dto.NewGroup.Category,
+            groupBrand = dto.NewGroup.Brand,
+            groupVariantOptionOneName = dto.NewGroup.VariantOptionOneName,
+            groupVariantOptionTwoName = dto.NewGroup.VariantOptionTwoName,
+            groupVariantOptionThreeName = dto.NewGroup.VariantOptionThreeName,
+            variantOptionOneValue = dto.VariantOptionOneValue,
+            variantOptionTwoValue = dto.VariantOptionTwoValue,
+            variantOptionThreeValue = dto.VariantOptionThreeValue,
+            now,
+        });
+    }
+
+    /// <summary>
+    /// Bare existence/group-state check used by AssignProductGroupAsync to give a clear error before
+    /// attempting the write, instead of a silent no-op when a guarded UPDATE matches zero rows.
+    /// </summary>
+    private class ProductGroupCheckResult
+    {
+        public Guid? GroupId { get; set; }
+    }
 }

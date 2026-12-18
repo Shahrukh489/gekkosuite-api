@@ -23,6 +23,12 @@ public class OrderDto
     /// <summary>The user (cashier) who rang the sale; null if unknown.</summary>
     public Guid? SoldByUserId { get; set; }
 
+    /// <summary>POS (rung at a register) or DEALER_PORTAL (placed by a dealer in the portal).</summary>
+    public SalesChannel Channel { get; set; }
+
+    /// <summary>Dealer orders only: the dealer (BUSINESS customer) it was placed for; null for a POS sale.</summary>
+    public string? DealerName { get; set; }
+
     /// <summary>OPEN | COMPLETED | VOIDED.</summary>
     public OrderStatus Status { get; set; }
 
@@ -47,6 +53,10 @@ public class OrderDto
     /// <summary>The order's line items; only populated on a single-order read (empty on the list view).</summary>
     public List<OrderProductDto> Lines { get; set; } = [];
 
+    /// <summary>The order's payment breakdown; only populated on a single-order read (empty on the list
+    /// view). Always at least one entry once populated, even a single-tender sale.</summary>
+    public List<PaymentLineDto> Payments { get; set; } = [];
+
     /// <summary>Map from OrderEntity to OrderDto.</summary>
     public static OrderDto FromEntity(OrderEntity entity)
     {
@@ -58,6 +68,8 @@ public class OrderDto
             CustomerId = entity.CustomerId,
             CustomerName = entity.CustomerName,
             SoldByUserId = entity.SoldByUserId,
+            Channel = entity.Channel,
+            DealerName = entity.DealerName,
             Status = entity.Status,
             PaymentMethod = entity.PaymentMethod,
             Subtotal = entity.Subtotal,
@@ -66,6 +78,7 @@ public class OrderDto
             Total = entity.Total,
             CreatedAt = entity.CreatedAt,
             Lines = entity.Lines.Select(OrderProductDto.FromEntity).ToList(),
+            Payments = entity.Payments.Select(PaymentLineDto.FromEntity).ToList(),
         };
     }
 }

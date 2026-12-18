@@ -86,20 +86,42 @@ public abstract class BaseRepository
     }
 
     /// <summary>
-    /// Runs a SELECT expected to return one row or none not using RLS
-    protected async Task<T?> QuerySingleOrDefaultUnscopedAsync<T>(string sql, object? parameters = null)
+    /// Runs a SELECT expected to return one row or none, before the tenant is known (login, set-password
+    /// token, public logo). RLS then allows reads only, and only on the tables 1_0_20.sql opens to
+    /// app.unscoped — never use it for anything a tenant-scoped call can do.
+    /// </summary>
+    /// <typeparam name="T">The row type.</typeparam>
+    /// <param name="sql">The SELECT to run.</param>
+    /// <param name="parameters">The query parameters.</param>
+    /// <returns>The row, or default when there is none.</returns>
+    protected Task<T?> QuerySingleOrDefaultUnscopedAsync<T>(string sql, object? parameters = null)
     {
-        await using var connection = await _dataSource.OpenConnectionAsync();
-        return await connection.QuerySingleOrDefaultAsync<T>(sql, parameters);
+        return RunUnscopedAsync(c => c.QuerySingleOrDefaultAsync<T>(sql, parameters));
     }
 
     /// <summary>
-    /// Runs a SELECT and returns every matching row, not using RLS (for global, tenant-less catalog tables).
+    /// Runs a SELECT and returns every matching row, before the tenant is known (e.g. a dealer email that
+    /// has logins at several orgs) or on global, tenant-less catalog tables. Read-only, as above.
     /// </summary>
-    protected async Task<IEnumerable<T>> QueryUnscopedAsync<T>(string sql, object? parameters = null)
+    /// <typeparam name="T">The row type.</typeparam>
+    /// <param name="sql">The SELECT to run.</param>
+    /// <param name="parameters">The query parameters.</param>
+    /// <returns>Every matching row.</returns>
+    protected Task<IEnumerable<T>> QueryUnscopedAsync<T>(string sql, object? parameters = null)
     {
-        await using var connection = await _dataSource.OpenConnectionAsync();
-        return await connection.QueryAsync<T>(sql, parameters);
+        return RunUnscopedAsync(c => c.QueryAsync<T>(sql, parameters));
+    }
+
+    /// <summary>
+    /// Runs several statements in one org-scoped transaction, for writes that must land together but
+    /// can't be one SQL statement (e.g. moving a partial unique flag from one row to another).
+    /// </summary>
+    /// <param name="organizationId">The tenant stamped onto the session for RLS.</param>
+    /// <param name="work">The statements to run on the open connection; the transaction commits when it returns.</param>
+    /// <returns>Whatever <paramref name="work"/> returns.</returns>
+    protected Task<TResult> RunInTransactionAsync<TResult>(Guid organizationId, Func<NpgsqlConnection, Task<TResult>> work)
+    {
+        return RunAsync(organizationId, null, work);
     }
 
     /// <summary>
@@ -118,6 +140,27 @@ public abstract class BaseRepository
         {
             await connection.ExecuteAsync("SELECT set_config('app.current_store', @store, true)", new { store = storeId.Value.ToString() });
         }
+
+        var result = await query(connection);
+
+        await transaction.CommitAsync();
+        return result;
+    }
+
+    /// <summary>
+    /// Opens a connection + read-only transaction with app.unscoped set, for the pre-tenant lookups.
+    /// </summary>
+    /// <typeparam name="TResult">What the query returns.</typeparam>
+    /// <param name="query">The query to run on the open connection.</param>
+    /// <returns>Whatever <paramref name="query"/> returns.</returns>
+    private async Task<TResult> RunUnscopedAsync<TResult>(Func<NpgsqlConnection, Task<TResult>> query)
+    {
+        await using var connection = await _dataSource.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+
+        // read-only so the unscoped RLS policies can never be paired with a write; SET LOCAL so it ends with the transaction
+        await connection.ExecuteAsync("SET TRANSACTION READ ONLY");
+        await connection.ExecuteAsync("SELECT set_config('app.unscoped', 'on', true)");
 
         var result = await query(connection);
 

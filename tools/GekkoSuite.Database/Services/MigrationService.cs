@@ -72,6 +72,8 @@ public static class MigrationService
         var upgrader = DeployChanges.To
             .PostgresqlDatabase(connectionString)
             .WithScriptsEmbeddedInAssembly(Assembly.GetExecutingAssembly())
+            // By version number, not alphabetically: otherwise 1_0_10 would run before 1_0_2.
+            .WithScriptNameComparer(new MigrationVersionComparer())
             .LogToConsole()
             .Build();
 
@@ -112,5 +114,48 @@ public static class MigrationService
         var expected = File.ReadAllText(secretPath).Trim();
 
         return !string.IsNullOrWhiteSpace(secret) && secret == expected;
+    }
+}
+
+/// <summary>
+/// Orders migration scripts by their version numbers (…Migrations.1_0_2.sql before …Migrations.1_0_10.sql), which
+/// a plain alphabetical sort gets wrong.
+/// </summary>
+public class MigrationVersionComparer : IComparer<string>
+{
+    /// <summary>Compares two script names by the numbers in their file name, then by name.</summary>
+    /// <param name="x">One script name.</param>
+    /// <param name="y">The other.</param>
+    /// <returns>Negative, zero or positive, like any comparer.</returns>
+    public int Compare(string? x, string? y)
+    {
+        int[] left = Version(x);
+        int[] right = Version(y);
+        for (int i = 0; i < Math.Max(left.Length, right.Length); i++)
+        {
+            int difference = (i < left.Length ? left[i] : -1).CompareTo(i < right.Length ? right[i] : -1);
+            if (difference != 0)
+            {
+                return difference;
+            }
+        }
+
+        return string.CompareOrdinal(x, y);
+    }
+
+    /// <summary>The numbers in a script's file name: "GekkoSuite.Database.Migrations.1_0_10.sql" → [1, 0, 10].</summary>
+    /// <param name="name">The script name.</param>
+    /// <returns>The numbers, or none.</returns>
+    private static int[] Version(string? name)
+    {
+        if (name is null)
+        {
+            return [];
+        }
+
+        string fileName = name.EndsWith(".sql", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
+        int lastDot = fileName.LastIndexOf('.');
+        string version = lastDot >= 0 ? fileName[(lastDot + 1)..] : fileName;
+        return version.Split('_').Select(part => int.TryParse(part, out int number) ? number : -1).ToArray();
     }
 }

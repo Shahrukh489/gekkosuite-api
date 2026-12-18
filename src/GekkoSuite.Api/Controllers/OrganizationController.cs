@@ -55,23 +55,30 @@ public class OrganizationController : BaseController
     }
 
     /// <summary>
-    /// Summarizes the org's day across every store — today's sales/transactions/items and its most
-    /// recent completed sales, each naming its store, derived from every store's sales_order rows.
+    /// Summarizes the org across every store for the given period (TODAY, WEEK, or MONTH — defaults to
+    /// TODAY) — sales/transactions/items, a bucketed sales trend, and its most recent completed sales,
+    /// each naming its store, derived from every store's sales_order rows.
     /// </summary>
     [HttpGet("dashboard")]
     [EndpointName("GetOrganizationDashboardSummary")]
     [HasPermission(MembershipScope.ORGANIZATION, "dashboard:read")]
     [Produces(MediaTypeNames.Application.Json)]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult<OrganizationDashboardSummaryDto>> GetDashboardSummaryAsync()
+    public async Task<ActionResult<OrganizationDashboardSummaryDto>> GetDashboardSummaryAsync(string? period)
     {
         try
         {
+            if (!Enum.TryParse(period ?? nameof(DashboardPeriod.TODAY), out DashboardPeriod parsedPeriod))
+            {
+                return BadRequest(new { message = $"'{period}' is not a valid period." });
+            }
+
             var organizationId = User.GetOrganizationId();
 
-            OrganizationDashboardSummaryDto summary = await _organizationService.GetDashboardSummaryAsync(organizationId);
+            OrganizationDashboardSummaryDto summary = await _organizationService.GetDashboardSummaryAsync(organizationId, parsedPeriod);
 
             return Ok(summary);
         }
@@ -203,6 +210,42 @@ public class OrganizationController : BaseController
     }
 
     /// <summary>
+    /// Emails a user a new one-time set-password link ("Resend invite"; also how an admin resets someone's
+    /// password). Their older links stop working. If the email can't be sent, the link is returned so the
+    /// admin can pass it on.
+    /// </summary>
+    /// <param name="userId">The user to invite.</param>
+    /// <returns>How the email went.</returns>
+    [HttpPost("users/{userId}/invite")]
+    [EndpointName("SendOrganizationUserInvite")]
+    [HasPermission(MembershipScope.ORGANIZATION, "user:update")]
+    [Produces(MediaTypeNames.Application.Json)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<InviteResultDto>> SendUserInviteAsync(Guid userId)
+    {
+        try
+        {
+            var organizationId = User.GetOrganizationId();
+            var sentByUserId = User.GetUserId();
+
+            InviteResultDto? invite = await _organizationService.SendUserInviteAsync(organizationId, userId, sentByUserId);
+            if (invite is null)
+            {
+                return NotFound(new { message = "No active user found to invite." });
+            }
+
+            return Ok(invite);
+        }
+        catch (Exception ex)
+        {
+            return ErrorResponse(ex);
+        }
+    }
+
+    /// <summary>
     /// Lists the roles assignable in the caller's org — managed roles plus the org's own custom roles.
     /// Pass ?scope=ORGANIZATION or ?scope=STORE to return only roles valid for that membership kind.
     /// </summary>
@@ -290,6 +333,122 @@ public class OrganizationController : BaseController
             List<StoreDto> stores = await _organizationService.GetStoresAsync(organizationId);
 
             return Ok(stores);
+        }
+        catch (Exception ex)
+        {
+            return ErrorResponse(ex);
+        }
+    }
+
+    /// <summary>
+    /// Lists the org's live suppliers, by name.
+    /// </summary>
+    [HttpGet("suppliers")]
+    [EndpointName("GetSuppliers")]
+    [HasPermission(MembershipScope.ORGANIZATION, "supplier:list")]
+    [Produces(MediaTypeNames.Application.Json)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<List<SupplierDto>>> GetSuppliersAsync()
+    {
+        try
+        {
+            var organizationId = User.GetOrganizationId();
+
+            List<SupplierDto> suppliers = await _organizationService.GetSuppliersAsync(organizationId);
+
+            return Ok(suppliers);
+        }
+        catch (Exception ex)
+        {
+            return ErrorResponse(ex);
+        }
+    }
+
+    /// <summary>
+    /// Returns one supplier in the caller's org, or 404 if not found.
+    /// </summary>
+    [HttpGet("suppliers/{supplierId}")]
+    [EndpointName("GetSupplierById")]
+    [HasPermission(MembershipScope.ORGANIZATION, "supplier:read")]
+    [Produces(MediaTypeNames.Application.Json)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<SupplierDto>> GetSupplierByIdAsync(Guid supplierId)
+    {
+        try
+        {
+            var organizationId = User.GetOrganizationId();
+
+            SupplierDto? supplier = await _organizationService.GetSupplierByIdAsync(organizationId, supplierId);
+            if (supplier is null)
+            {
+                return NotFound(new { message = "Supplier not found." });
+            }
+
+            return Ok(supplier);
+        }
+        catch (Exception ex)
+        {
+            return ErrorResponse(ex);
+        }
+    }
+
+    /// <summary>
+    /// Creates a supplier in the caller's org.
+    /// </summary>
+    [HttpPost("suppliers")]
+    [EndpointName("CreateSupplier")]
+    [HasPermission(MembershipScope.ORGANIZATION, "supplier:create")]
+    [Produces(MediaTypeNames.Application.Json)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<SupplierDto>> CreateSupplierAsync(CreateSupplierRequest request)
+    {
+        try
+        {
+            var organizationId = User.GetOrganizationId();
+
+            SupplierDto supplier = await _organizationService.CreateSupplierAsync(organizationId, request);
+
+            return Ok(supplier);
+        }
+        catch (Exception ex)
+        {
+            return ErrorResponse(ex);
+        }
+    }
+
+    /// <summary>
+    /// Updates the given fields on a live supplier in the caller's org (unset fields are left unchanged).
+    /// </summary>
+    [HttpPatch("suppliers/{supplierId}")]
+    [EndpointName("UpdateSupplier")]
+    [HasPermission(MembershipScope.ORGANIZATION, "supplier:edit")]
+    [Produces(MediaTypeNames.Application.Json)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<SupplierDto>> UpdateSupplierAsync(Guid supplierId, UpdateSupplierRequest request)
+    {
+        try
+        {
+            var organizationId = User.GetOrganizationId();
+
+            SupplierDto? supplier = await _organizationService.UpdateSupplierAsync(organizationId, supplierId, request);
+            if (supplier is null)
+            {
+                return NotFound(new { message = "Supplier not found." });
+            }
+
+            return Ok(supplier);
         }
         catch (Exception ex)
         {

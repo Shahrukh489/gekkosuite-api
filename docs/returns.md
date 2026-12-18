@@ -79,8 +79,44 @@ be redesigned mid-build.
    latter for v1 — an exchange is two orders (one COMPLETED return + one new sale) rather than a third
    transaction type, which keeps `sales_order` and `sales_order_return` from needing to know about each
    other beyond the return already pointing at the original order.
+8. **No persisted record for a return that was started but never processed - RESOLVED, confirmed from a
+   2026-09-01 meeting.** A cashier building a return (picking lines, quantity, reason, refund method)
+   must not leave any database row behind if they cancel or navigate away before submitting. This is
+   already how the mock UI behaves today (`returns.tsx`'s `draftLines`/`reason`/`refundMethod` are pure
+   local component state, nothing is written until `processReturn()` runs, and `cancelNewReturn()` makes
+   no API call at all), and it doesn't conflict with Phase 2's `POST .../returns` then `.../complete`
+   pair below, as long as that first call only ever fires at the moment of a real, deliberate "Process
+   return" (or "Submit for approval," if scope decision #6 lands on requiring one) click, never
+   incrementally while the cashier is still building the return, and never on cancel. A `PENDING` row is
+   a legitimate submitted record awaiting approval, not a draft, the distinction is *when* the first API
+   call fires, not whether `PENDING` exists as a status at all.
 
 I've noted my lean on each so you can just flag disagreements rather than answering from scratch.
+
+
+## Notes from the 2026-09-01 meeting still needing clarification
+
+Two items came up that aren't specific enough to design against yet, recorded verbatim rather than
+guessed at:
+
+- **"Customizability with refunds."** Unclear what should be customizable, candidates: an editable
+  refund amount per line (currently `sold_price × quantity`, not staff-adjustable), a configurable list
+  of refund reasons (Phase 3 currently proposes a fixed dropdown), or something else entirely. Needs a
+  follow-up before Phase 3's reason/amount fields are finalized.
+- **"Will refund have option."** Incomplete in the original notes, option for what is unclear (a
+  different refund method than the original tender? a partial vs. full refund toggle? something about
+  scope decision #2?). Needs a follow-up rather than a guess.
+
+
+## New requirement: store credit visible on a customer's account
+
+Phase 1a's `customer.store_credit_balance` needs somewhere to actually be seen outside of the return
+flow itself, staff should be able to look up a customer and see their current balance, not only
+discover it mid-return. `gekkosuite-ui` has no customer detail/profile page today, only
+`src/pages/store/customer/customer-list.tsx` (a list). This adds a real new page (`customer-detail.tsx`,
+`GET /stores/{storeId}/customers/{customerId}` or an org-level equivalent once sharing is in play),
+showing at minimum the balance and probably the customer's order/return history alongside it, the same
+"detail page next to a list page" pattern already used for products, purchase orders, and suppliers.
 
 
 ## Phase 0 (prerequisite): orders have to actually persist
