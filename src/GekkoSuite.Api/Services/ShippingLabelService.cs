@@ -286,6 +286,41 @@ public partial class ShippingLabelService : IShippingLabelService
         return true;
     }
 
+    /// <inheritdoc />
+    public async Task<List<StoreAddressDto>> GetStoreAddressesAsync(Guid organizationId)
+    {
+        IEnumerable<StoreAddressEntity> stores = await _repository.GetStoreAddressesAsync(organizationId);
+        return stores.Select(StoreAddressDto.FromEntity).ToList();
+    }
+
+    /// <inheritdoc />
+    public async Task<List<StoreAddressDto>?> UpdateStoreAddressAsync(Guid organizationId, Guid storeId, SaveStoreAddressRequest request)
+    {
+        // Same rules as a dealer's address (US: two-letter state, 5-digit ZIP); the store name is the label's sender.
+        ShippingAddressEntity checkedAddress = ShippingAddressService.ValidateAddressParts(request.Address, request.City, request.State, request.PostalCode, request.Country, request.Phone);
+        if (checkedAddress.Phone is not null && checkedAddress.Phone.Length > 32)
+        {
+            throw new BadRequestException("The phone number can be at most 32 characters.");
+        }
+
+        var store = new StoreAddressEntity
+        {
+            StoreId = storeId,
+            Address = checkedAddress.Line1,
+            City = checkedAddress.City,
+            State = checkedAddress.State,
+            PostalCode = checkedAddress.PostalCode,
+            Country = checkedAddress.Country,
+            Phone = checkedAddress.Phone,
+        };
+        if (!await _repository.UpdateStoreAddressAsync(organizationId, store))
+        {
+            return null;
+        }
+
+        return await GetStoreAddressesAsync(organizationId);
+    }
+
     /// <summary>Only confirmed orders ship: not awaiting approval or payment, not cancelled.</summary>
     /// <param name="order">The order.</param>
     private static void EnsureShippable(StaffDealerOrderEntity order)

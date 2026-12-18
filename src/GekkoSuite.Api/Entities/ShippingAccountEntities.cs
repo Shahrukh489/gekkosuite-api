@@ -61,3 +61,34 @@ public class ShipFromEntity
     /// <summary>Store phone.</summary>
     public string? Phone { get; set; }
 }
+
+/// <summary>A store and its address, for the return-address settings (store, 1_0_0).</summary>
+public class StoreAddressEntity
+{
+    /// <summary>The store.</summary>
+    public Guid StoreId { get; set; }
+
+    /// <summary>Its name.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>ONLINE or PHYSICAL.</summary>
+    public string Type { get; set; } = string.Empty;
+
+    /// <summary>Street.</summary>
+    public string? Address { get; set; }
+
+    /// <summary>City.</summary>
+    public string? City { get; set; }
+
+    /// <summary>State.</summary>
+    public string? State { get; set; }
+
+    /// <summary>ZIP.</summary>
+    public string? PostalCode { get; set; }
+
+    /// <summary>Country code.</summary>
+    public string? Country { get; set; }
+
+    /// <summary>Phone.</summary>
+    public string? Phone { get; set; }
+}

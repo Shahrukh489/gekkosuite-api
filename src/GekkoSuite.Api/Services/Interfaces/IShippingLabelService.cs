@@ -59,4 +59,16 @@ public interface IShippingLabelService
     /// <param name="shipmentId">The label's shipment.</param>
     /// <returns>False if the shipment isn't on the order.</returns>
     Task<bool> VoidLabelAsync(Guid organizationId, Guid orderId, Guid shipmentId);
+
+    /// <summary>The org's stores and their return addresses.</summary>
+    /// <param name="organizationId">The org.</param>
+    /// <returns>The stores.</returns>
+    Task<List<StoreAddressDto>> GetStoreAddressesAsync(Guid organizationId);
+
+    /// <summary>Sets a store's return address (validated like a shipping address).</summary>
+    /// <param name="organizationId">The org.</param>
+    /// <param name="storeId">The store.</param>
+    /// <param name="request">The address.</param>
+    /// <returns>The stores, or null if the store isn't the org's.</returns>
+    Task<List<StoreAddressDto>?> UpdateStoreAddressAsync(Guid organizationId, Guid storeId, SaveStoreAddressRequest request);
 }

@@ -144,3 +144,79 @@ public class BuyLabelRequest
     /// <summary>Email the dealer (default true).</summary>
     public bool NotifyDealer { get; set; } = true;
 }
+
+/// <summary>A store's return address on labels.</summary>
+public class StoreAddressDto
+{
+    /// <summary>The store.</summary>
+    public Guid StoreId { get; set; }
+
+    /// <summary>Its name.</summary>
+    public string Name { get; set; } = string.Empty;
+
+    /// <summary>ONLINE or PHYSICAL.</summary>
+    public string Type { get; set; } = string.Empty;
+
+    /// <summary>Street.</summary>
+    public string? Address { get; set; }
+
+    /// <summary>City.</summary>
+    public string? City { get; set; }
+
+    /// <summary>State.</summary>
+    public string? State { get; set; }
+
+    /// <summary>ZIP.</summary>
+    public string? PostalCode { get; set; }
+
+    /// <summary>Country code.</summary>
+    public string? Country { get; set; }
+
+    /// <summary>Phone.</summary>
+    public string? Phone { get; set; }
+
+    /// <summary>Street, city, state and ZIP are all set, so labels can be bought for its orders.</summary>
+    public bool IsComplete { get; set; }
+
+    /// <summary>Map from the entity.</summary>
+    /// <param name="entity">The row.</param>
+    /// <returns>The DTO.</returns>
+    public static StoreAddressDto FromEntity(Entities.StoreAddressEntity entity)
+    {
+        return new StoreAddressDto
+        {
+            StoreId = entity.StoreId,
+            Name = entity.Name,
+            Type = entity.Type,
+            Address = entity.Address,
+            City = entity.City,
+            State = entity.State,
+            PostalCode = entity.PostalCode,
+            Country = entity.Country,
+            Phone = entity.Phone,
+            IsComplete = !string.IsNullOrWhiteSpace(entity.Address) && !string.IsNullOrWhiteSpace(entity.City) && !string.IsNullOrWhiteSpace(entity.State) && !string.IsNullOrWhiteSpace(entity.PostalCode),
+        };
+    }
+}
+
+/// <summary>Set a store's return address.</summary>
+public class SaveStoreAddressRequest
+{
+    /// <summary>Street (required).</summary>
+    public string? Address { get; set; }
+
+    /// <summary>City (required).</summary>
+    public string? City { get; set; }
+
+    /// <summary>State (required; two letters in the US).</summary>
+    public string? State { get; set; }
+
+    /// <summary>ZIP (required).</summary>
+    public string? PostalCode { get; set; }
+
+    /// <summary>Country code; US when blank.</summary>
+    public string? Country { get; set; }
+
+    /// <summary>Phone (UPS and FedEx want one on the label).</summary>
+    public string? Phone { get; set; }
+}

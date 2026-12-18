@@ -143,6 +143,19 @@ public partial class ShippingAddressService : IShippingAddressService
         return addresses.Select(ShippingAddressDto.FromEntity).ToList();
     }
 
+    /// <summary>Checks a street address on its own (no recipient), e.g. a store's return address. Same rules as Validate.</summary>
+    /// <param name="line1">Street.</param>
+    /// <param name="city">City.</param>
+    /// <param name="state">State.</param>
+    /// <param name="postalCode">ZIP.</param>
+    /// <param name="country">Country code; US when blank.</param>
+    /// <param name="phone">Phone.</param>
+    /// <returns>The cleaned parts (Line1, City, State, PostalCode, Country, Phone).</returns>
+    public static ShippingAddressEntity ValidateAddressParts(string? line1, string? city, string? state, string? postalCode, string? country, string? phone)
+    {
+        return Validate(new SaveShippingAddressRequest { Company = "-", Line1 = line1, City = city, State = state, PostalCode = postalCode, Country = country, Phone = phone });
+    }
+
     /// <summary>Trims the request, blanks become none, and checks what a carrier needs to print a label.</summary>
     /// <param name="request">The request.</param>
     /// <returns>The cleaned address (no ids set).</returns>

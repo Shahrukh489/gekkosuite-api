@@ -35,4 +35,15 @@ public interface IShippingAccountRepository
     /// <param name="orderId">The order.</param>
     /// <returns>It, or null if the order isn't the org's dealer order.</returns>
     Task<ShipFromEntity?> GetShipFromAsync(Guid organizationId, Guid orderId);
+
+    /// <summary>The org's live stores with their addresses (the return address on labels).</summary>
+    /// <param name="organizationId">The org.</param>
+    /// <returns>The stores, by name.</returns>
+    Task<IEnumerable<StoreAddressEntity>> GetStoreAddressesAsync(Guid organizationId);
+
+    /// <summary>Sets a store's address and phone.</summary>
+    /// <param name="organizationId">The org.</param>
+    /// <param name="store">The store id and the new values.</param>
+    /// <returns>False if it isn't one of the org's live stores.</returns>
+    Task<bool> UpdateStoreAddressAsync(Guid organizationId, StoreAddressEntity store);
 }

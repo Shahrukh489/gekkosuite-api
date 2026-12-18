@@ -91,6 +91,54 @@ public class ShippingLabelSettingsController : BaseController
         }
     }
 
+    /// <summary>The org's stores and their return addresses (labels for a store's orders need one).</summary>
+    /// <returns>The stores.</returns>
+    [HttpGet("stores")]
+    [EndpointName("GetStoreReturnAddresses")]
+    [HasPermission(MembershipScope.ORGANIZATION, "organization:edit")]
+    [Produces(MediaTypeNames.Application.Json)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<List<StoreAddressDto>>> GetStoresAsync()
+    {
+        try
+        {
+            return Ok(await _shippingLabelService.GetStoreAddressesAsync(User.GetOrganizationId()));
+        }
+        catch (Exception ex)
+        {
+            return ErrorResponse(ex);
+        }
+    }
+
+    /// <summary>Sets a store's return address.</summary>
+    /// <param name="storeId">The store.</param>
+    /// <param name="request">The address.</param>
+    /// <returns>The stores.</returns>
+    [HttpPut("stores/{storeId:guid}")]
+    [EndpointName("UpdateStoreReturnAddress")]
+    [HasPermission(MembershipScope.ORGANIZATION, "organization:edit")]
+    [Consumes(MediaTypeNames.Application.Json)]
+    [Produces(MediaTypeNames.Application.Json)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<List<StoreAddressDto>>> UpdateStoreAsync(Guid storeId, SaveStoreAddressRequest request)
+    {
+        try
+        {
+            List<StoreAddressDto>? stores = await _shippingLabelService.UpdateStoreAddressAsync(User.GetOrganizationId(), storeId, request);
+            return stores is null ? NotFound() : Ok(stores);
+        }
+        catch (Exception ex)
+        {
+            return ErrorResponse(ex);
+        }
+    }
+
     /// <summary>Disconnects EasyPost: the saved key is deleted.</summary>
     /// <returns>The settings.</returns>
     [HttpDelete("easypost")]

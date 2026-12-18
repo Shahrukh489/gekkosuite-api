@@ -75,6 +75,33 @@ public class ShippingAccountRepository : BaseRepository, IShippingAccountReposit
     }
 
     /// <inheritdoc />
+    public Task<IEnumerable<StoreAddressEntity>> GetStoreAddressesAsync(Guid organizationId)
+    {
+        const string sql = """
+            SELECT store_id AS StoreId, name AS Name, type::text AS Type, address AS Address, city AS City, state AS State,
+                   postal_code AS PostalCode, country AS Country, phone AS Phone
+            FROM store
+            WHERE organization_id = @organizationId
+              AND NOT is_deleted
+            ORDER BY name
+            """;
+        return QueryAsync<StoreAddressEntity>(organizationId, sql, new { organizationId });
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> UpdateStoreAddressAsync(Guid organizationId, StoreAddressEntity store)
+    {
+        const string sql = """
+            UPDATE store
+            SET address = @Address, city = @City, state = @State, postal_code = @PostalCode, country = @Country, phone = @Phone, updated_at = now()
+            WHERE organization_id = @organizationId
+              AND store_id = @StoreId
+              AND NOT is_deleted
+            """;
+        return await ExecuteAsync(organizationId, sql, new { organizationId, store.StoreId, store.Address, store.City, store.State, store.PostalCode, store.Country, store.Phone }) == 1;
+    }
+
+    /// <inheritdoc />
     public Task<ShipFromEntity?> GetShipFromAsync(Guid organizationId, Guid orderId)
     {
         const string sql = """
