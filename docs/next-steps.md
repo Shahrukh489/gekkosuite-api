@@ -113,6 +113,13 @@ field on dealer orders. The original plan:
 
 ## 7. Going-live checklist
 
+**Superseded by the operator runbook `handouts/GekkoSuite-Azure-Hosting-Guide.pdf` (v2.0, source
+`handouts/src/azure-guide.html`, 2026-12-17)**, which has every command. Done in code on 2026-12-17 (branch
+`ss/azure-prep`): all migrations rehearsed on an empty database (fixed `1_0_2` and the runner's script order); roles,
+permissions and the plan catalog moved into migration `1_0_31` (no separate prod seed); staff app builds; both front
+ends read `VITE_API_URL`; `staticwebapp.config.json`; portal build strips `public/data/`; `/health`; dev settings
+excluded from publish; store return addresses (Shipping labels → Return addresses). The list below is kept for history.
+
 1. **Migrations** `1_0_11` to `1_0_21` on the real database (`1_0_21` forgot-password; `1_0_20` Row-Level Security: afterwards give the
    `gekkosuite_app` role a login and point the API's connection string at it, see `docs/database.md`; `1_0_17` organization logo, `docs/branding.md`; `1_0_18` dealer accounts and `1_0_19` credit-limit approval, `docs/accounts-receivable.md`) — with the migration runner
    (`tools/GekkoSuite.Database`). Note the local DB was built by pasting SQL, so its `schemaversions` journal
