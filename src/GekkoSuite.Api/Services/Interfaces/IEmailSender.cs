@@ -12,8 +12,9 @@ public interface IEmailSender
     /// <param name="htmlBody">HTML body.</param>
     /// <param name="textBody">Plain-text body.</param>
     /// <param name="attachments">Files to attach (e.g. an invoice PDF); none by default.</param>
+    /// <param name="fromAddress">Send from this address instead of Email:FromAddress; null or empty for the usual one.</param>
     /// <returns>True if the message was handed to the mail server (or written, in PickupDirectory mode).</returns>
-    Task<bool> SendAsync(string toAddress, string toName, string subject, string htmlBody, string textBody, IReadOnlyList<EmailAttachment>? attachments = null);
+    Task<bool> SendAsync(string toAddress, string toName, string subject, string htmlBody, string textBody, IReadOnlyList<EmailAttachment>? attachments = null, string? fromAddress = null);
 }
 
 /// <summary>A file attached to an email.</summary>

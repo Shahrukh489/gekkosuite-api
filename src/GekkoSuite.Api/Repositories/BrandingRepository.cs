@@ -34,6 +34,22 @@ public class BrandingRepository : BaseRepository, IBrandingRepository
     }
 
     /// <inheritdoc />
+    public Task<IEnumerable<OrganizationLogoInfoEntity>> GetLogoInfoAsync(Guid organizationId)
+    {
+        const string sql = """
+            SELECT
+                l.variant AS Variant,
+                l.width AS Width,
+                l.height AS Height,
+                l.updated_at AS UpdatedAt
+            FROM organization_logo l
+            WHERE l.organization_id = @organizationId
+            """;
+
+        return QueryAsync<OrganizationLogoInfoEntity>(organizationId, sql, new { organizationId });
+    }
+
+    /// <inheritdoc />
     public async Task<DateTimeOffset> SaveLogoAsync(Guid organizationId, Guid userId, LogoVariant variant, byte[] image, string contentType, int width, int height)
     {
         const string sql = """

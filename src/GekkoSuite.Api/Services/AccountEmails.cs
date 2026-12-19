@@ -1,10 +1,9 @@
-using System.Net;
-
 namespace GekkoSuite.Api.Services;
 
 /// <summary>
-/// The text of account emails. Every value from the database or a request is HTML-encoded in the HTML body,
-/// so a name like "&lt;script&gt;" can't inject markup into someone's inbox.
+/// The text of account emails, laid out by EmailLayout (which HTML-encodes every value, so a name like
+/// "&lt;script&gt;" can't inject markup into someone's inbox). Staff emails come from GekkoSuite; dealer emails
+/// carry the supplier's name, since that's who the dealer knows.
 /// </summary>
 public static class AccountEmails
 {
@@ -23,13 +22,31 @@ public static class AccountEmails
     /// <param name="organizationName">The business that invited them.</param>
     /// <param name="link">The one-time set-password link.</param>
     /// <param name="expiresInHours">How long the link works.</param>
+    /// <param name="logo">The organization's uploaded logo for the header, or null for its name.</param>
     /// <returns>The email.</returns>
-    public static Message StaffInvite(string recipientName, string organizationName, string link, int expiresInHours)
+    public static Message StaffInvite(string recipientName, string organizationName, string link, int expiresInHours, EmailLayout.Logo? logo = null)
     {
         var subject = $"You've been invited to {organizationName} on GekkoSuite";
         var intro = $"{organizationName} has created a GekkoSuite account for you. Choose a password to start using it.";
 
-        return Build(subject, recipientName, intro, "Set your password", link, expiresInHours);
+        return Build(subject, recipientName, $"Join {organizationName} on GekkoSuite", intro, "Set your password", link, expiresInHours, "GekkoSuite", true, $"Sent by GekkoSuite on behalf of {organizationName}", logo);
+    }
+
+    /// <summary>
+    /// GekkoSuite's welcome to the owner of a newly onboarded organization, sent from the platform console.
+    /// Always GekkoSuite-branded: it's GekkoSuite, not the organization, that's writing to them.
+    /// </summary>
+    /// <param name="recipientName">The owner's first name or full name.</param>
+    /// <param name="organizationName">The organization that was set up for them.</param>
+    /// <param name="link">The one-time set-password link.</param>
+    /// <param name="expiresInHours">How long the link works.</param>
+    /// <returns>The email.</returns>
+    public static Message OrganizationWelcome(string recipientName, string organizationName, string link, int expiresInHours)
+    {
+        var subject = $"Welcome to GekkoSuite: {organizationName} is ready";
+        var intro = $"We've set up {organizationName} on GekkoSuite, with you as its administrator. Choose a password to sign in and get started.";
+
+        return Build(subject, recipientName, "Welcome to GekkoSuite", intro, "Set your password", link, expiresInHours, "GekkoSuite", true, "Sent by GekkoSuite", null);
     }
 
     /// <summary>
@@ -40,13 +57,14 @@ public static class AccountEmails
     /// <param name="businessName">The dealer business the contact buys for.</param>
     /// <param name="link">The one-time set-password link.</param>
     /// <param name="expiresInHours">How long the link works.</param>
+    /// <param name="logo">The organization's uploaded logo for the header, or null for its name.</param>
     /// <returns>The email.</returns>
-    public static Message DealerInvite(string recipientName, string organizationName, string businessName, string link, int expiresInHours)
+    public static Message DealerInvite(string recipientName, string organizationName, string businessName, string link, int expiresInHours, EmailLayout.Logo? logo = null)
     {
         var subject = $"Your {organizationName} dealer portal login";
         var intro = $"{organizationName} has given you access to its dealer portal to order for {businessName}. Choose a password to sign in.";
 
-        return Build(subject, recipientName, intro, "Set your password", link, expiresInHours);
+        return Build(subject, recipientName, "Your dealer portal is ready", intro, "Set your password", link, expiresInHours, organizationName, false, $"Sent by {organizationName} through GekkoSuite", logo);
     }
 
     /// <summary>
@@ -56,13 +74,14 @@ public static class AccountEmails
     /// <param name="organizationName">The business the account belongs to.</param>
     /// <param name="link">The one-time set-password link.</param>
     /// <param name="expiresInHours">How long the link works.</param>
+    /// <param name="logo">The organization's uploaded logo for the header, or null for its name.</param>
     /// <returns>The email.</returns>
-    public static Message StaffPasswordReset(string recipientName, string organizationName, string link, int expiresInHours)
+    public static Message StaffPasswordReset(string recipientName, string organizationName, string link, int expiresInHours, EmailLayout.Logo? logo = null)
     {
         var subject = "Reset your GekkoSuite password";
         var intro = $"Someone asked to reset the password for your {organizationName} account on GekkoSuite. If it was you, choose a new password.";
 
-        return Build(subject, recipientName, intro, "Choose a new password", link, expiresInHours);
+        return Build(subject, recipientName, "Reset your password", intro, "Choose a new password", link, expiresInHours, "GekkoSuite", true, $"Sent by GekkoSuite on behalf of {organizationName}", logo);
     }
 
     /// <summary>
@@ -73,29 +92,35 @@ public static class AccountEmails
     /// <param name="businessName">The dealer business the contact buys for.</param>
     /// <param name="link">The one-time set-password link.</param>
     /// <param name="expiresInHours">How long the link works.</param>
+    /// <param name="logo">The organization's uploaded logo for the header, or null for its name.</param>
     /// <returns>The email.</returns>
-    public static Message DealerPasswordReset(string recipientName, string organizationName, string businessName, string link, int expiresInHours)
+    public static Message DealerPasswordReset(string recipientName, string organizationName, string businessName, string link, int expiresInHours, EmailLayout.Logo? logo = null)
     {
         var subject = $"Reset your {organizationName} dealer portal password";
         var intro = $"Someone asked to reset the password you use to order from {organizationName} for {businessName}. If it was you, choose a new password.";
 
-        return Build(subject, recipientName, intro, "Choose a new password", link, expiresInHours);
+        return Build(subject, recipientName, "Reset your password", intro, "Choose a new password", link, expiresInHours, organizationName, false, $"Sent by {organizationName} through GekkoSuite", logo);
     }
 
     /// <summary>
-    /// Lays out a short, single-button email in both HTML and text.
+    /// Lays out a short, single-button account email in both HTML and text.
     /// </summary>
     /// <param name="subject">Subject line.</param>
     /// <param name="recipientName">Greeting name.</param>
+    /// <param name="title">The heading.</param>
     /// <param name="intro">The one-paragraph explanation.</param>
     /// <param name="buttonLabel">The call-to-action text.</param>
     /// <param name="link">The call-to-action URL.</param>
     /// <param name="expiresInHours">Link lifetime, for the footnote.</param>
+    /// <param name="brandName">Who it's from, shown in the header.</param>
+    /// <param name="showGekkoIcon">Show the GekkoSuite icon in the header.</param>
+    /// <param name="footerLine">The line under the card.</param>
+    /// <param name="logo">The organization's uploaded logo for the header, or null for its name.</param>
     /// <returns>The email.</returns>
-    private static Message Build(string subject, string recipientName, string intro, string buttonLabel, string link, int expiresInHours)
+    private static Message Build(string subject, string recipientName, string title, string intro, string buttonLabel, string link, int expiresInHours, string brandName, bool showGekkoIcon, string footerLine, EmailLayout.Logo? logo)
     {
         var lifetime = expiresInHours == 1 ? "1 hour" : $"{expiresInHours} hours";
-        var footnote = $"This link works once and expires in {lifetime}. If you weren't expecting this email, you can ignore it — no account changes until the link is used.";
+        var footnote = $"This link works once and expires in {lifetime}. If you weren't expecting this email, you can ignore it. Nothing changes until the link is used.";
 
         var text = $"""
             Hi {recipientName},
@@ -105,32 +130,23 @@ public static class AccountEmails
             {buttonLabel}: {link}
 
             {footnote}
+
+            {footerLine}
             """;
 
-        string e(string value)
+        var html = EmailLayout.Render(new EmailLayout.Content
         {
-            return WebUtility.HtmlEncode(value);
-        }
-
-        var html = $"""
-            <!DOCTYPE html>
-            <html>
-            <body style="margin:0;padding:24px;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#18181b;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:8px;">
-                <tr><td style="padding:32px;">
-                  <p style="margin:0 0 16px;font-size:16px;">Hi {e(recipientName)},</p>
-                  <p style="margin:0 0 24px;font-size:15px;line-height:1.5;">{e(intro)}</p>
-                  <p style="margin:0 0 24px;">
-                    <a href="{e(link)}" style="display:inline-block;background:#16a34a;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:bold;">{e(buttonLabel)}</a>
-                  </p>
-                  <p style="margin:0 0 8px;font-size:13px;color:#52525b;">Or paste this link into your browser:</p>
-                  <p style="margin:0 0 24px;font-size:13px;word-break:break-all;"><a href="{e(link)}" style="color:#16a34a;">{e(link)}</a></p>
-                  <p style="margin:0;font-size:12px;color:#71717a;line-height:1.5;">{e(footnote)}</p>
-                </td></tr>
-              </table>
-            </body>
-            </html>
-            """;
+            Preheader = $"{buttonLabel}. The link expires in {lifetime}.",
+            BrandName = brandName,
+            ShowGekkoIcon = showGekkoIcon,
+            Logo = logo,
+            RecipientName = recipientName,
+            Title = title,
+            Paragraphs = [intro],
+            PrimaryButton = new EmailLayout.Button(buttonLabel, link, ShowLinkBelow: true),
+            Footnote = footnote,
+            FooterLine = footerLine,
+        });
 
         return new Message(subject, html, text);
     }

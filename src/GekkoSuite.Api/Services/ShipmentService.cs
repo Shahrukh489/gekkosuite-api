@@ -33,16 +33,18 @@ public class ShipmentService : IShipmentService
     private readonly IShipmentRepository _repository;
     private readonly IDealerRepository _dealerRepository;
     private readonly IEmailSender _emailSender;
+    private readonly IEmailBranding _emailBranding;
     private readonly EmailOptions _emailOptions;
     private readonly BusinessCalendar _calendar;
     private readonly byte[] _photoUrlKey;
     private readonly ILogger<ShipmentService> _logger;
 
-    public ShipmentService(IShipmentRepository repository, IDealerRepository dealerRepository, IEmailSender emailSender, EmailOptions emailOptions, BusinessCalendar calendar, JwtOptions jwtOptions, ILogger<ShipmentService> logger)
+    public ShipmentService(IShipmentRepository repository, IDealerRepository dealerRepository, IEmailSender emailSender, IEmailBranding emailBranding, EmailOptions emailOptions, BusinessCalendar calendar, JwtOptions jwtOptions, ILogger<ShipmentService> logger)
     {
         _repository = repository;
         _dealerRepository = dealerRepository;
         _emailSender = emailSender;
+        _emailBranding = emailBranding;
         _emailOptions = emailOptions;
         _calendar = calendar;
         // Its own key, derived so a photo signature can never pass for anything else.
@@ -124,7 +126,7 @@ public class ShipmentService : IShipmentService
         if (notifyDealer)
         {
             // Sent off the request: the shipment is recorded whether or not mail is slow or down.
-            _ = Task.Run(() => EmailDealerAsync(order, shipment));
+            _ = Task.Run(() => EmailDealerAsync(organizationId, order, shipment));
         }
 
         ShipmentEntity? created = await _repository.GetShipmentAsync(organizationId, orderId, shipment.ShipmentId);
@@ -353,16 +355,17 @@ public class ShipmentService : IShipmentService
     }
 
     /// <summary>Emails the contact who placed the order that a shipment is on its way. Failures are only logged.</summary>
+    /// <param name="organizationId">The org, for its logo.</param>
     /// <param name="order">The order.</param>
     /// <param name="shipment">The shipment.</param>
     /// <returns>A task.</returns>
-    private async Task EmailDealerAsync(StaffDealerOrderEntity order, ShipmentEntity shipment)
+    private async Task EmailDealerAsync(Guid organizationId, StaffDealerOrderEntity order, ShipmentEntity shipment)
     {
         try
         {
             string portalUrl = string.IsNullOrWhiteSpace(_emailOptions.DealerPortalUrl) ? string.Empty : $"{_emailOptions.DealerPortalUrl.TrimEnd('/')}/orders/{order.OrderId}";
             string shippedOn = shipment.ShippedOn.ToString("MMM d, yyyy", CultureInfo.GetCultureInfo("en-US"));
-            AccountEmails.Message email = OrderEmails.DealerOrderShipped(order.PlacedByName, order.OrganizationName, order.OrderNumber, CarrierLabels[shipment.Carrier], shipment.TrackingNumber, TrackingUrl(shipment.Carrier, shipment.TrackingNumber), shippedOn, shipment.Note, portalUrl);
+            AccountEmails.Message email = OrderEmails.DealerOrderShipped(order.PlacedByName, order.OrganizationName, order.OrderNumber, CarrierLabels[shipment.Carrier], shipment.TrackingNumber, TrackingUrl(shipment.Carrier, shipment.TrackingNumber), shippedOn, shipment.Note, portalUrl, await _emailBranding.GetLogoAsync(organizationId));
             await _emailSender.SendAsync(order.PlacedByEmail, order.PlacedByName, email.Subject, email.Html, email.Text);
         }
         catch (Exception ex)

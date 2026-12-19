@@ -1,9 +1,8 @@
-using System.Net;
-
 namespace GekkoSuite.Api.Services;
 
 /// <summary>
-/// The text of order emails. As in AccountEmails, every database value is HTML-encoded in the HTML body.
+/// The text of order emails to dealers, laid out by EmailLayout (which HTML-encodes every value). They carry the
+/// supplier's name in the header, since that's who the dealer buys from.
 /// </summary>
 public static class OrderEmails
 {
@@ -15,13 +14,15 @@ public static class OrderEmails
     /// <param name="invoiceNumber">The invoice (order) number.</param>
     /// <param name="total">The invoice total, formatted.</param>
     /// <param name="termsLabel">Payment terms, e.g. "Net 30"; empty if none.</param>
+    /// <param name="logo">The organization's uploaded logo for the header, or null for its name.</param>
     /// <returns>The email.</returns>
-    public static AccountEmails.Message DealerInvoice(string recipientName, string sellerName, string invoiceNumber, string total, string termsLabel)
+    public static AccountEmails.Message DealerInvoice(string recipientName, string sellerName, string invoiceNumber, string total, string termsLabel, EmailLayout.Logo? logo = null)
     {
         var subject = $"Invoice {invoiceNumber} from {sellerName}";
         var intro = $"Thanks for your order. Your invoice {invoiceNumber} for {total} is attached as a PDF.";
         var terms = string.IsNullOrEmpty(termsLabel) ? "It has been billed to your account." : $"It has been billed to your account ({termsLabel}).";
         var footnote = "You can also download it any time from the Orders page of the dealer portal.";
+        var footerLine = $"Sent by {sellerName} through GekkoSuite";
 
         var text = $"""
             Hi {recipientName},
@@ -33,26 +34,21 @@ public static class OrderEmails
             {sellerName}
             """;
 
-        string e(string value)
-        {
-            return WebUtility.HtmlEncode(value);
-        }
+        var details = new List<EmailLayout.Detail> { new("Invoice", invoiceNumber), new("Total", total, Strong: true) };
+        details.Add(new EmailLayout.Detail("Payment", string.IsNullOrEmpty(termsLabel) ? "Billed to your account" : termsLabel));
 
-        var html = $"""
-            <!DOCTYPE html>
-            <html>
-            <body style="margin:0;padding:24px;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#18181b;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:8px;">
-                <tr><td style="padding:32px;">
-                  <p style="margin:0 0 16px;font-size:16px;">Hi {e(recipientName)},</p>
-                  <p style="margin:0 0 16px;font-size:15px;line-height:1.5;">{e(intro)} {e(terms)}</p>
-                  <p style="margin:0 0 24px;font-size:13px;color:#52525b;line-height:1.5;">{e(footnote)}</p>
-                  <p style="margin:0;font-size:13px;color:#71717a;">{e(sellerName)}</p>
-                </td></tr>
-              </table>
-            </body>
-            </html>
-            """;
+        var html = EmailLayout.Render(new EmailLayout.Content
+        {
+            Preheader = $"{total} billed to your account. The PDF is attached.",
+            BrandName = sellerName,
+            Logo = logo,
+            RecipientName = recipientName,
+            Title = $"Invoice {invoiceNumber}",
+            Paragraphs = ["Thanks for your order. Your invoice is attached as a PDF and has been billed to your account."],
+            Details = details,
+            Footnote = footnote,
+            FooterLine = footerLine,
+        });
 
         return new AccountEmails.Message(subject, html, text);
     }
@@ -65,12 +61,12 @@ public static class OrderEmails
     /// <param name="sellerName">The supplier.</param>
     /// <param name="orderNumber">The order number.</param>
     /// <param name="reason">Staff's reason.</param>
+    /// <param name="logo">The organization's uploaded logo for the header, or null for its name.</param>
     /// <returns>The email.</returns>
-    public static AccountEmails.Message DealerOrderDeclined(string recipientName, string sellerName, string orderNumber, string reason)
+    public static AccountEmails.Message DealerOrderDeclined(string recipientName, string sellerName, string orderNumber, string reason, EmailLayout.Logo? logo = null)
     {
         var subject = $"Order {orderNumber} was not approved by {sellerName}";
         var intro = $"Your order {orderNumber} needed approval because it was over your account's credit limit, and {sellerName} has declined it. Nothing has been billed.";
-        var because = $"Reason: {reason}";
         var footnote = "Reply to your contact at the supplier if you have questions, or place a new order once your account allows it.";
 
         var text = $"""
@@ -78,34 +74,27 @@ public static class OrderEmails
 
             {intro}
 
-            {because}
+            Reason: {reason}
 
             {footnote}
 
             {sellerName}
             """;
 
-        string e(string value)
+        var html = EmailLayout.Render(new EmailLayout.Content
         {
-            return WebUtility.HtmlEncode(value);
-        }
-
-        var html = $"""
-            <!DOCTYPE html>
-            <html>
-            <body style="margin:0;padding:24px;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#18181b;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:8px;">
-                <tr><td style="padding:32px;">
-                  <p style="margin:0 0 16px;font-size:16px;">Hi {e(recipientName)},</p>
-                  <p style="margin:0 0 16px;font-size:15px;line-height:1.5;">{e(intro)}</p>
-                  <p style="margin:0 0 16px;font-size:15px;line-height:1.5;"><strong>{e(because)}</strong></p>
-                  <p style="margin:0 0 24px;font-size:13px;color:#52525b;line-height:1.5;">{e(footnote)}</p>
-                  <p style="margin:0;font-size:13px;color:#71717a;">{e(sellerName)}</p>
-                </td></tr>
-              </table>
-            </body>
-            </html>
-            """;
+            Preheader = $"Nothing has been billed. Reason: {reason}",
+            BrandName = sellerName,
+            Logo = logo,
+            RecipientName = recipientName,
+            Title = $"Order {orderNumber} wasn't approved",
+            Paragraphs = [intro],
+            Note = reason,
+            NoteLabel = "Reason",
+            NoteIsWarning = true,
+            Footnote = footnote,
+            FooterLine = $"Sent by {sellerName} through GekkoSuite",
+        });
 
         return new AccountEmails.Message(subject, html, text);
     }
@@ -123,8 +112,9 @@ public static class OrderEmails
     /// <param name="shippedOn">The day it went out, formatted.</param>
     /// <param name="note">Staff's note for the dealer, if any.</param>
     /// <param name="portalOrderUrl">The order in the dealer portal; empty if the portal address isn't configured.</param>
+    /// <param name="logo">The organization's uploaded logo for the header, or null for its name.</param>
     /// <returns>The email.</returns>
-    public static AccountEmails.Message DealerOrderShipped(string recipientName, string sellerName, string orderNumber, string carrierLabel, string? trackingNumber, string? trackingUrl, string shippedOn, string? note, string portalOrderUrl)
+    public static AccountEmails.Message DealerOrderShipped(string recipientName, string sellerName, string orderNumber, string carrierLabel, string? trackingNumber, string? trackingUrl, string shippedOn, string? note, string portalOrderUrl, EmailLayout.Logo? logo = null)
     {
         var subject = $"Order {orderNumber} from {sellerName} has shipped";
         var intro = $"Good news: {sellerName} shipped your order {orderNumber} on {shippedOn}.";
@@ -151,33 +141,28 @@ public static class OrderEmails
         textLines.AddRange([string.Empty, sellerName]);
         var text = string.Join("\n", textLines);
 
-        string e(string value)
+        var details = new List<EmailLayout.Detail> { new("Order", orderNumber), new("Shipped", shippedOn), new("Carrier", carrierLabel) };
+        if (trackingNumber is not null)
         {
-            return WebUtility.HtmlEncode(value);
+            details.Add(new EmailLayout.Detail("Tracking number", trackingNumber, Strong: true));
         }
 
-        var trackButton = trackingUrl is null ? string.Empty : $"""<p style="margin:0 0 20px;"><a href="{e(trackingUrl)}" style="display:inline-block;background:#18181b;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:6px;font-size:15px;font-weight:bold;">Track with {e(carrierLabel)}</a></p>""";
-        var noteHtml = note is null ? string.Empty : $"""<p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#3f3f46;"><strong>Note:</strong> {e(note)}</p>""";
-        var portalLink = portalOrderUrl.Length == 0 ? string.Empty : $"""<p style="margin:0 0 24px;font-size:13px;color:#52525b;line-height:1.5;">{e(footnote)} <a href="{e(portalOrderUrl)}" style="color:#18181b;">View order {e(orderNumber)}</a></p>""";
-
-        var html = $"""
-            <!DOCTYPE html>
-            <html>
-            <body style="margin:0;padding:24px;background:#f4f4f5;font-family:Arial,Helvetica,sans-serif;color:#18181b;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:8px;">
-                <tr><td style="padding:32px;">
-                  <p style="margin:0 0 16px;font-size:16px;">Hi {e(recipientName)},</p>
-                  <p style="margin:0 0 16px;font-size:15px;line-height:1.5;">{e(intro)}</p>
-                  <p style="margin:0 0 16px;font-size:15px;line-height:1.5;"><strong>{e(via)}</strong></p>
-                  {trackButton}
-                  {noteHtml}
-                  {portalLink}
-                  <p style="margin:0;font-size:13px;color:#71717a;">{e(sellerName)}</p>
-                </td></tr>
-              </table>
-            </body>
-            </html>
-            """;
+        var html = EmailLayout.Render(new EmailLayout.Content
+        {
+            Preheader = trackingNumber is null ? $"Shipped {shippedOn} by {carrierLabel}." : $"{carrierLabel} tracking number {trackingNumber}.",
+            BrandName = sellerName,
+            Logo = logo,
+            RecipientName = recipientName,
+            Title = "Your order is on its way",
+            Paragraphs = [$"{sellerName} shipped your order {orderNumber} on {shippedOn}."],
+            Details = details,
+            Note = note,
+            NoteLabel = "Note from " + sellerName,
+            PrimaryButton = trackingUrl is null ? null : new EmailLayout.Button($"Track with {carrierLabel}", trackingUrl),
+            SecondaryLink = portalOrderUrl.Length == 0 ? null : new EmailLayout.Button($"View order {orderNumber} in your dealer portal", portalOrderUrl),
+            Footnote = footnote,
+            FooterLine = $"Sent by {sellerName} through GekkoSuite",
+        });
 
         return new AccountEmails.Message(subject, html, text);
     }

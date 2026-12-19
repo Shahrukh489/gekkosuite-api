@@ -134,7 +134,8 @@ $content = @"
 
 # --- Filled in by you later (guide steps 9 and 10). Paste each value between the quotes and save. ---
 `$EMAIL_FROM_ADDRESS       = "orders@$domain"
-`$EMAIL_FROM_NAME          = "Lumen Labz"
+`$EMAIL_FROM_NAME          = "GekkoSuite"
+`$EMAIL_ONBOARDING_FROM_ADDRESS = "no-reply@$domain"
 `$SENDGRID_API_KEY         = ""
 `$STRIPE_SECRET_KEY        = ""
 `$STRIPE_WEBHOOK_SECRET    = ""

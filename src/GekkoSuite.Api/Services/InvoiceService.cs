@@ -16,16 +16,18 @@ public class InvoiceService : IInvoiceService
     private readonly IDealerRepository _dealerRepository;
     private readonly IBrandingRepository _brandingRepository;
     private readonly IEmailSender _emailSender;
+    private readonly IEmailBranding _emailBranding;
     private readonly IAccountsReceivableService _accountsReceivableService;
     private readonly BusinessCalendar _calendar;
     private readonly ILogger<InvoiceService> _logger;
 
-    public InvoiceService(IDealerAuthRepository dealerAuthRepository, IDealerRepository dealerRepository, IBrandingRepository brandingRepository, IEmailSender emailSender, IAccountsReceivableService accountsReceivableService, BusinessCalendar calendar, ILogger<InvoiceService> logger)
+    public InvoiceService(IDealerAuthRepository dealerAuthRepository, IDealerRepository dealerRepository, IBrandingRepository brandingRepository, IEmailSender emailSender, IEmailBranding emailBranding, IAccountsReceivableService accountsReceivableService, BusinessCalendar calendar, ILogger<InvoiceService> logger)
     {
         _dealerAuthRepository = dealerAuthRepository;
         _dealerRepository = dealerRepository;
         _brandingRepository = brandingRepository;
         _emailSender = emailSender;
+        _emailBranding = emailBranding;
         _accountsReceivableService = accountsReceivableService;
         _calendar = calendar;
         _logger = logger;
@@ -81,7 +83,7 @@ public class InvoiceService : IInvoiceService
             }
 
             byte[] pdf = InvoicePdfRenderer.Render(invoice);
-            AccountEmails.Message email = OrderEmails.DealerInvoice(parties.PlacedByName, invoice.SellerName, invoice.InvoiceNumber, $"${invoice.Total.ToString("N2", Money)}", invoice.TermsLabel);
+            AccountEmails.Message email = OrderEmails.DealerInvoice(parties.PlacedByName, invoice.SellerName, invoice.InvoiceNumber, $"${invoice.Total.ToString("N2", Money)}", invoice.TermsLabel, await _emailBranding.GetLogoAsync(organizationId));
             var attachment = new EmailAttachment(FileNameFor(invoice), "application/pdf", pdf);
 
             bool sent = await _emailSender.SendAsync(parties.PlacedByEmail, parties.PlacedByName, email.Subject, email.Html, email.Text, [attachment]);

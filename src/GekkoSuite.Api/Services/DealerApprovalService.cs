@@ -11,15 +11,17 @@ public class DealerApprovalService : IDealerApprovalService
     private readonly IAccountsReceivableRepository _repository;
     private readonly IInvoiceService _invoiceService;
     private readonly IEmailSender _emailSender;
+    private readonly IEmailBranding _emailBranding;
     private readonly BusinessCalendar _calendar;
     private readonly InvoiceOptions _invoiceOptions;
     private readonly ILogger<DealerApprovalService> _logger;
 
-    public DealerApprovalService(IAccountsReceivableRepository repository, IInvoiceService invoiceService, IEmailSender emailSender, BusinessCalendar calendar, InvoiceOptions invoiceOptions, ILogger<DealerApprovalService> logger)
+    public DealerApprovalService(IAccountsReceivableRepository repository, IInvoiceService invoiceService, IEmailSender emailSender, IEmailBranding emailBranding, BusinessCalendar calendar, InvoiceOptions invoiceOptions, ILogger<DealerApprovalService> logger)
     {
         _repository = repository;
         _invoiceService = invoiceService;
         _emailSender = emailSender;
+        _emailBranding = emailBranding;
         _calendar = calendar;
         _invoiceOptions = invoiceOptions;
         _logger = logger;
@@ -92,7 +94,7 @@ public class DealerApprovalService : IDealerApprovalService
         {
             try
             {
-                AccountEmails.Message email = OrderEmails.DealerOrderDeclined(order.PlacedByName, order.OrganizationName, order.OrderNumber, reason);
+                AccountEmails.Message email = OrderEmails.DealerOrderDeclined(order.PlacedByName, order.OrganizationName, order.OrderNumber, reason, await _emailBranding.GetLogoAsync(organizationId));
                 await _emailSender.SendAsync(order.PlacedByEmail, order.PlacedByName, email.Subject, email.Html, email.Text);
             }
             catch (Exception ex)

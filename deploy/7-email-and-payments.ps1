@@ -9,12 +9,15 @@ Assert-AzureSignIn
 
 $settings = @()
 
+# Lets emails show each organization's uploaded logo (served by the API at /branding/{id}/logo).
+$settings += "Email__ApiPublicUrl=$API_URL"
+
 Write-Step "Email (SendGrid)"
 if ($SENDGRID_API_KEY) {
     if (-not $SENDGRID_API_KEY.StartsWith("SG.")) {
         Stop-WithError "`$SENDGRID_API_KEY doesn't look like a SendGrid key (they start with SG.). Check the settings file."
     }
-    $settings += "Email__Mode=Smtp", "Email__SmtpHost=smtp.sendgrid.net", "Email__SmtpPort=587", "Email__SmtpUsername=apikey", "EMAIL_SMTP_PASSWORD=$SENDGRID_API_KEY", "Email__FromAddress=$EMAIL_FROM_ADDRESS", "Email__FromName=$EMAIL_FROM_NAME"
+    $settings += "Email__Mode=Smtp", "Email__SmtpHost=smtp.sendgrid.net", "Email__SmtpPort=587", "Email__SmtpUsername=apikey", "EMAIL_SMTP_PASSWORD=$SENDGRID_API_KEY", "Email__FromAddress=$EMAIL_FROM_ADDRESS", "Email__FromName=$EMAIL_FROM_NAME", "Email__OnboardingFromAddress=$EMAIL_ONBOARDING_FROM_ADDRESS"
     Write-Ok "will send from $EMAIL_FROM_NAME <$EMAIL_FROM_ADDRESS>"
 }
 else {

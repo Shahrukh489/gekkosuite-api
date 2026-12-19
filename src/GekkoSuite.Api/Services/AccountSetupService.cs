@@ -34,15 +34,17 @@ public class AccountSetupService : IAccountSetupService
     private readonly IDealerAuthRepository _dealerAuthRepository;
     private readonly IEmailSender _emailSender;
     private readonly EmailOptions _emailOptions;
+    private readonly IEmailBranding _emailBranding;
     private readonly ILogger<AccountSetupService> _logger;
 
-    public AccountSetupService(IAccountSetupRepository accountSetupRepository, IUserRepository userRepository, IDealerAuthRepository dealerAuthRepository, IEmailSender emailSender, EmailOptions emailOptions, ILogger<AccountSetupService> logger)
+    public AccountSetupService(IAccountSetupRepository accountSetupRepository, IUserRepository userRepository, IDealerAuthRepository dealerAuthRepository, IEmailSender emailSender, EmailOptions emailOptions, IEmailBranding emailBranding, ILogger<AccountSetupService> logger)
     {
         _accountSetupRepository = accountSetupRepository;
         _userRepository = userRepository;
         _dealerAuthRepository = dealerAuthRepository;
         _emailSender = emailSender;
         _emailOptions = emailOptions;
+        _emailBranding = emailBranding;
         _logger = logger;
     }
 
@@ -58,7 +60,7 @@ public class AccountSetupService : IAccountSetupService
         var (token, expiresAt) = await IssueAsync(organizationId, "STAFF_INVITE", userId, null, sentByUserId);
         var link = BuildLink(_emailOptions.StaffAppUrl, "Email:StaffAppUrl", token);
 
-        AccountEmails.Message email = AccountEmails.StaffInvite(target.Name, target.OrganizationName, link, LinkLifetimeHours);
+        AccountEmails.Message email = AccountEmails.StaffInvite(target.Name, target.OrganizationName, link, LinkLifetimeHours, await _emailBranding.GetLogoAsync(organizationId));
         return await DeliverAsync(target, email, link, expiresAt);
     }
 
@@ -74,8 +76,9 @@ public class AccountSetupService : IAccountSetupService
         var (token, expiresAt) = await IssueAsync(organizationId, "STAFF_INVITE", userId, null, null);
         var link = BuildLink(_emailOptions.StaffAppUrl, "Email:StaffAppUrl", token);
 
-        AccountEmails.Message email = AccountEmails.StaffInvite(target.Name, target.OrganizationName, link, LinkLifetimeHours);
-        return await DeliverAsync(target, email, link, expiresAt);
+        // Onboarding comes from GekkoSuite itself, so it carries GekkoSuite's branding, never the new organization's.
+        AccountEmails.Message email = AccountEmails.OrganizationWelcome(target.Name, target.OrganizationName, link, LinkLifetimeHours);
+        return await DeliverAsync(target, email, link, expiresAt, _emailOptions.OnboardingFromAddress);
     }
 
     /// <inheritdoc />
@@ -90,7 +93,7 @@ public class AccountSetupService : IAccountSetupService
         var (token, expiresAt) = await IssueAsync(organizationId, "DEALER_INVITE", null, contactId, sentByUserId);
         var link = BuildLink(_emailOptions.DealerPortalUrl, "Email:DealerPortalUrl", token);
 
-        AccountEmails.Message email = AccountEmails.DealerInvite(target.Name, target.OrganizationName, target.BusinessName ?? string.Empty, link, LinkLifetimeHours);
+        AccountEmails.Message email = AccountEmails.DealerInvite(target.Name, target.OrganizationName, target.BusinessName ?? string.Empty, link, LinkLifetimeHours, await _emailBranding.GetLogoAsync(organizationId));
         return await DeliverAsync(target, email, link, expiresAt);
     }
 
@@ -135,7 +138,7 @@ public class AccountSetupService : IAccountSetupService
 
         var link = BuildLink(_emailOptions.StaffAppUrl, "Email:StaffAppUrl", token);
 
-        AccountEmails.Message message = AccountEmails.StaffPasswordReset(target.Name, target.OrganizationName, link, ResetLinkLifetimeHours);
+        AccountEmails.Message message = AccountEmails.StaffPasswordReset(target.Name, target.OrganizationName, link, ResetLinkLifetimeHours, await _emailBranding.GetLogoAsync(user.OrganizationId));
         await SendResetAsync(target, message);
     }
 
@@ -199,7 +202,7 @@ public class AccountSetupService : IAccountSetupService
 
         var link = BuildLink(_emailOptions.DealerPortalUrl, "Email:DealerPortalUrl", token);
 
-        AccountEmails.Message message = AccountEmails.DealerPasswordReset(target.Name, target.OrganizationName, target.BusinessName ?? string.Empty, link, ResetLinkLifetimeHours);
+        AccountEmails.Message message = AccountEmails.DealerPasswordReset(target.Name, target.OrganizationName, target.BusinessName ?? string.Empty, link, ResetLinkLifetimeHours, await _emailBranding.GetLogoAsync(login.OrganizationId));
         await SendResetAsync(target, message);
     }
 
@@ -270,10 +273,11 @@ public class AccountSetupService : IAccountSetupService
     /// <param name="email">The rendered email.</param>
     /// <param name="link">The one-time link.</param>
     /// <param name="expiresAt">When the link stops working.</param>
+    /// <param name="fromAddress">A From address other than the usual one, or null.</param>
     /// <returns>The result for staff.</returns>
-    private async Task<InviteResultDto> DeliverAsync(AccountSetupTargetEntity target, AccountEmails.Message email, string link, DateTimeOffset expiresAt)
+    private async Task<InviteResultDto> DeliverAsync(AccountSetupTargetEntity target, AccountEmails.Message email, string link, DateTimeOffset expiresAt, string? fromAddress = null)
     {
-        var sent = await _emailSender.SendAsync(target.Email, target.Name, email.Subject, email.Html, email.Text);
+        var sent = await _emailSender.SendAsync(target.Email, target.Name, email.Subject, email.Html, email.Text, null, fromAddress);
 
         return new InviteResultDto
         {

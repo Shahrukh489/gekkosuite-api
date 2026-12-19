@@ -17,6 +17,12 @@ public class EmailOptions
     /// <summary>The From address, e.g. no-reply@yourcompany.com — must be one your SMTP provider lets you send as.</summary>
     public string FromAddress { get; set; } = string.Empty;
 
+    /// <summary>
+    /// The From address for onboarding emails from GekkoSuite itself (a new client's owner invite), e.g.
+    /// no-reply@yourcompany.com. Empty = FromAddress. Must also be one your SMTP provider lets you send as.
+    /// </summary>
+    public string OnboardingFromAddress { get; set; } = string.Empty;
+
     /// <summary>The From display name.</summary>
     public string FromName { get; set; } = "GekkoSuite";
 
@@ -43,4 +49,10 @@ public class EmailOptions
 
     /// <summary>The dealer portal's public base URL, used to build dealer set-password links.</summary>
     public string DealerPortalUrl { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The API's own public base URL (e.g. https://api.yourcompany.com), so emails can show an organization's uploaded
+    /// logo from /branding/{id}/logo. Empty = emails show the organization's name instead.
+    /// </summary>
+    public string ApiPublicUrl { get; set; } = string.Empty;
 }

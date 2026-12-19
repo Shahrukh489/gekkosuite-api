@@ -152,11 +152,15 @@ builder.Services.AddHttpClient(EasyPostGateway.HttpClientName, client =>
 builder.Services.AddSingleton(provider => new SecretProtector(Environment.GetEnvironmentVariable("SECRETS_ENCRYPTION_KEY") ?? builder.Configuration["Secrets:EncryptionKey"], provider.GetRequiredService<ILogger<SecretProtector>>()));
 builder.Services.AddSingleton<BusinessCalendar>();
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+builder.Services.AddSingleton<IEmailBranding, EmailBranding>();
 
 // Outgoing email (set-password invites). See EmailOptions for the modes; Development writes .eml files to a
 // local folder instead of sending.
 var emailOptions = builder.Configuration.GetSection("Email").Get<EmailOptions>() ?? new EmailOptions();
 builder.Services.AddSingleton(emailOptions);
+
+// Emails show the GekkoSuite icon from the staff app's public address.
+EmailLayout.Configure(emailOptions.StaffAppUrl);
 
 // Online payments through Stripe Connect (docs/online-payments.md). The platform's own keys: the secret key and
 // webhook secret come from env vars in production; off (dealers see no Pay button) until all are set.
@@ -447,6 +451,21 @@ if (app.Environment.IsDevelopment())
 {
     // exempt from the deny-by-default FallbackPolicy so the spec is reachable without a token
     app.MapOpenApi().AllowAnonymous();
+
+    // Email previews with sample data (Services/EmailPreviews.cs): Development only, never on a deployed API.
+    app.MapGet("/dev/emails", () => Results.Content(EmailPreviews.IndexPage(), "text/html; charset=utf-8")).AllowAnonymous();
+    // ?org=<id> shows that organization's uploaded logo in the header (default: the local Dev Org).
+    app.MapGet("/dev/emails/{key}", async (string key, Guid? org, IEmailBranding emailBranding) =>
+    {
+        EmailLayout.Logo? logo = org is null ? null : await emailBranding.GetLogoAsync(org.Value);
+        var email = EmailPreviews.All(logo).FirstOrDefault(entry => entry.Key == key);
+        return email.Key is null ? Results.NotFound() : Results.Content(email.Message.Html, "text/html; charset=utf-8");
+    }).AllowAnonymous();
+    app.MapGet("/dev/emails/{key}/text", (string key) =>
+    {
+        var email = EmailPreviews.All().FirstOrDefault(entry => entry.Key == key);
+        return email.Key is null ? Results.NotFound() : Results.Text(email.Message.Text);
+    }).AllowAnonymous();
 }
 
 app.UseHttpsRedirection();

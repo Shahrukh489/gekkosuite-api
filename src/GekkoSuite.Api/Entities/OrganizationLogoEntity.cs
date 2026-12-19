@@ -21,3 +21,19 @@ public class OrganizationLogoEntity
     /// <summary>When it was uploaded; also the logo's version in its URL.</summary>
     public DateTimeOffset UpdatedAt { get; set; }
 }
+
+/// <summary>An organization logo's size and upload time, without the image (for emails).</summary>
+public class OrganizationLogoInfoEntity
+{
+    /// <summary>LIGHT or DARK.</summary>
+    public string Variant { get; set; } = string.Empty;
+
+    /// <summary>Width in pixels.</summary>
+    public int Width { get; set; }
+
+    /// <summary>Height in pixels.</summary>
+    public int Height { get; set; }
+
+    /// <summary>When it was uploaded (the cache-busting version in its URL).</summary>
+    public DateTimeOffset UpdatedAt { get; set; }
+}

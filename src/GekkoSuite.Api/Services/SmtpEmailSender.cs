@@ -22,7 +22,7 @@ public class SmtpEmailSender : IEmailSender
     }
 
     /// <inheritdoc />
-    public async Task<bool> SendAsync(string toAddress, string toName, string subject, string htmlBody, string textBody, IReadOnlyList<EmailAttachment>? attachments = null)
+    public async Task<bool> SendAsync(string toAddress, string toName, string subject, string htmlBody, string textBody, IReadOnlyList<EmailAttachment>? attachments = null, string? fromAddress = null)
     {
         var isPickup = string.Equals(_options.Mode, "PickupDirectory", StringComparison.OrdinalIgnoreCase);
         var isSmtp = string.Equals(_options.Mode, "Smtp", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(_options.SmtpHost);
@@ -37,7 +37,7 @@ public class SmtpEmailSender : IEmailSender
         {
             using var message = new MailMessage
             {
-                From = new MailAddress(_options.FromAddress, _options.FromName),
+                From = new MailAddress(string.IsNullOrWhiteSpace(fromAddress) ? _options.FromAddress : fromAddress, _options.FromName),
                 Subject = subject,
                 Body = textBody,
                 IsBodyHtml = false,

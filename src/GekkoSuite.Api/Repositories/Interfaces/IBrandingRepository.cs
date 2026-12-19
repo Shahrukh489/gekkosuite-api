@@ -14,6 +14,13 @@ public interface IBrandingRepository
     /// <param name="variant">The main logo (LIGHT) or the one for dark backgrounds (DARK).</param>
     Task<OrganizationLogoEntity?> GetLogoAsync(Guid organizationId, LogoVariant variant);
 
+    /// <summary>
+    /// A live organization's logos (both variants, whichever exist) without the image bytes, for emails.
+    /// </summary>
+    /// <param name="organizationId">The organization.</param>
+    /// <returns>Zero, one or two rows.</returns>
+    Task<IEnumerable<OrganizationLogoInfoEntity>> GetLogoInfoAsync(Guid organizationId);
+
     /// <summary>Inserts or replaces the organization's logo.</summary>
     /// <param name="organizationId">The caller's organization.</param>
     /// <param name="userId">Who uploaded it.</param>
