@@ -63,6 +63,22 @@ public class AccountSetupService : IAccountSetupService
     }
 
     /// <inheritdoc />
+    public async Task<InviteResultDto?> SendOwnerInviteAsync(Guid organizationId, Guid userId)
+    {
+        AccountSetupTargetEntity? target = await _accountSetupRepository.GetStaffTargetAsync(organizationId, userId);
+        if (target is null)
+        {
+            return null;
+        }
+
+        var (token, expiresAt) = await IssueAsync(organizationId, "STAFF_INVITE", userId, null, null);
+        var link = BuildLink(_emailOptions.StaffAppUrl, "Email:StaffAppUrl", token);
+
+        AccountEmails.Message email = AccountEmails.StaffInvite(target.Name, target.OrganizationName, link, LinkLifetimeHours);
+        return await DeliverAsync(target, email, link, expiresAt);
+    }
+
+    /// <inheritdoc />
     public async Task<InviteResultDto?> SendDealerInviteAsync(Guid organizationId, Guid customerId, Guid contactId, Guid sentByUserId)
     {
         AccountSetupTargetEntity? target = await _accountSetupRepository.GetDealerTargetAsync(organizationId, customerId, contactId);
@@ -233,9 +249,9 @@ public class AccountSetupService : IAccountSetupService
     /// <param name="purpose">STAFF_INVITE or DEALER_INVITE.</param>
     /// <param name="userId">The staff user, or null.</param>
     /// <param name="contactId">The dealer contact, or null.</param>
-    /// <param name="sentByUserId">The staff member sending it.</param>
+    /// <param name="sentByUserId">The staff member sending it; null when sent from the platform console.</param>
     /// <returns>The secret and its expiry.</returns>
-    private async Task<(string Token, DateTimeOffset ExpiresAt)> IssueAsync(Guid organizationId, string purpose, Guid? userId, Guid? contactId, Guid sentByUserId)
+    private async Task<(string Token, DateTimeOffset ExpiresAt)> IssueAsync(Guid organizationId, string purpose, Guid? userId, Guid? contactId, Guid? sentByUserId)
     {
         // 256 bits of randomness, URL-safe — unguessable, and short enough for a link.
         var token = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));

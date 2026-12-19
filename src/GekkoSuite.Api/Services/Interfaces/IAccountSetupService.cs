@@ -15,6 +15,15 @@ public interface IAccountSetupService
     Task<InviteResultDto?> SendStaffInviteAsync(Guid organizationId, Guid userId, Guid sentByUserId);
 
     /// <summary>
+    /// Emails a new organization's owner their one-time set-password link, sent from the platform console
+    /// (no staff member sends it, so none is recorded). Returns null if the user isn't an active user there.
+    /// </summary>
+    /// <param name="organizationId">The new organization.</param>
+    /// <param name="userId">Its owner.</param>
+    /// <returns>The result, or null.</returns>
+    Task<InviteResultDto?> SendOwnerInviteAsync(Guid organizationId, Guid userId);
+
+    /// <summary>
     /// Emails a dealer contact a one-time link to set their portal password. The contact must already have
     /// portal access (BusinessCustomerService grants it). Returns null if the contact isn't eligible.
     /// </summary>

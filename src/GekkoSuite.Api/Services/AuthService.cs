@@ -60,6 +60,15 @@ public class AuthService : IAuthService
             return null;
         }
 
+        // Usage insight only (platform console): a failure here must never stop a sign-in.
+        try
+        {
+            await _userRepository.RecordLoginAsync(user.OrganizationId, user.UserId);
+        }
+        catch (Exception)
+        {
+        }
+
         return IssueAccessToken(user);
     }
 

@@ -80,7 +80,7 @@ public class DealerAuthRepository : BaseRepository, IDealerAuthRepository
     }
 
     /// <inheritdoc />
-    public Task RecordSuccessfulLoginAsync(Guid organizationId, Guid contactId)
+    public async Task RecordSuccessfulLoginAsync(Guid organizationId, Guid contactId)
     {
         const string sql = """
             UPDATE customer_contact
@@ -91,6 +91,19 @@ public class DealerAuthRepository : BaseRepository, IDealerAuthRepository
               AND (failed_login_attempts <> 0 OR locked_until IS NOT NULL)
             """;
 
-        return ExecuteAsync(organizationId, sql, new { contactId, organizationId });
+        // Usage insight only (platform console), in its own statement so it can never stop a sign-in.
+        const string lastLoginSql = """
+            UPDATE customer_contact SET last_login_at = now()
+            WHERE customer_contact_id = @contactId AND organization_id = @organizationId
+            """;
+
+        await ExecuteAsync(organizationId, sql, new { contactId, organizationId });
+        try
+        {
+            await ExecuteAsync(organizationId, lastLoginSql, new { contactId, organizationId });
+        }
+        catch (Exception)
+        {
+        }
     }
 }

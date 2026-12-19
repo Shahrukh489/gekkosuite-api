@@ -137,6 +137,9 @@ builder.Services.AddSingleton<IShippingAddressService, ShippingAddressService>()
 builder.Services.AddSingleton<IShippingAccountRepository, ShippingAccountRepository>();
 builder.Services.AddSingleton<IShippingLabelService, ShippingLabelService>();
 builder.Services.AddSingleton<IEasyPostGateway, EasyPostGateway>();
+builder.Services.AddSingleton<IPlatformRepository, PlatformRepository>();
+builder.Services.AddSingleton<IPlatformAuthService, PlatformAuthService>();
+builder.Services.AddSingleton<IPlatformService, PlatformService>();
 builder.Services.AddHttpClient(EasyPostGateway.HttpClientName, client =>
 {
     client.BaseAddress = new Uri("https://api.easypost.com/v2/");
@@ -208,6 +211,11 @@ builder.Services.AddSingleton(jwtOptions);
 // set), issuer and audience.
 var dealerJwtOptions = DealerJwtOptions.Create(jwtOptions.Secret, Environment.GetEnvironmentVariable("DEALER_JWT_SECRET"));
 builder.Services.AddSingleton(dealerJwtOptions);
+
+// Platform-console token settings (docs/platform-console.md): its own key (derived from the staff secret unless
+// PLATFORM_JWT_SECRET is set), issuer and audience.
+var platformJwtOptions = PlatformJwtOptions.Create(jwtOptions.Secret, Environment.GetEnvironmentVariable("PLATFORM_JWT_SECRET"));
+builder.Services.AddSingleton(platformJwtOptions);
 
 // Validate the bearer JWT on every request: pinned HS256, verified signature, and matching issuer, audience, and expiry.
 // Anything else is rejected with 401.
@@ -297,6 +305,42 @@ builder.Services
                 identity.AddClaims(liveClaims);
             }
         };
+    })
+    // Platform-console tokens (docs/platform-console.md). Only endpoints marked [PlatformAuthenticated] use this
+    // scheme; its key, issuer and audience differ from both schemes above.
+    .AddJwtBearer(PlatformAuth.Scheme, options =>
+    {
+        options.IncludeErrorDetails = false;
+        options.MapInboundClaims = false;
+
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(platformJwtOptions.SigningKey),
+            ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
+            ValidateIssuer = true,
+            ValidIssuer = platformJwtOptions.Issuer,
+            ValidateAudience = true,
+            ValidAudience = platformJwtOptions.Audience,
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromSeconds(30)
+        };
+
+        options.Events = new JwtBearerEvents
+        {
+            // Decided live every request: a deactivated admin or a new password ends the session immediately.
+            OnTokenValidated = async context =>
+            {
+                var platformAuthService = context.HttpContext.RequestServices.GetRequiredService<IPlatformAuthService>();
+                if (context.Principal?.Identity is not System.Security.Claims.ClaimsIdentity identity || !await platformAuthService.IsLiveAsync(context.Principal))
+                {
+                    context.Fail("Platform login is no longer active.");
+                    return;
+                }
+
+                identity.AddClaim(new System.Security.Claims.Claim(PlatformAuth.LiveClaim, "true"));
+            }
+        };
     });
 
 // Deny by default: an endpoint with no explicit policy will use this FallBack policy
@@ -313,6 +357,13 @@ builder.Services.AddAuthorization(options =>
         .AddAuthenticationSchemes(DealerAuth.Scheme)
         .RequireAuthenticatedUser()
         .RequireClaim(DealerAuth.CustomerIdClaim));
+
+    // [PlatformAuthenticated]: a platform token whose admin resolved live (the claim is only ever added by the
+    // platform scheme's OnTokenValidated).
+    options.AddPolicy(PlatformAuth.Policy, policy => policy
+        .AddAuthenticationSchemes(PlatformAuth.Scheme)
+        .RequireAuthenticatedUser()
+        .RequireClaim(PlatformAuth.LiveClaim));
 });
 
 // Behind a reverse proxy / load balancer every request arrives from the proxy's IP, so the per-IP rate limits
@@ -354,6 +405,11 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.AddPolicy(DealerAuth.LoginRateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+
+    // The platform console's sign-in and set-password: one person uses it, so keep it tight.
+    options.AddPolicy(PlatformAuth.LoginRateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 

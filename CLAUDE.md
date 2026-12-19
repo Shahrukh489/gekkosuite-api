@@ -116,6 +116,11 @@ Rules are guarded in up to three layers, and docs reflect this pattern — keep 
   `SECRETS_ENCRYPTION_KEY`); Forge sub-accounts later. Dealer shipping addresses + order ship-to copy built (`1_0_28`). Plan for
   rates/buy/print/void and tracking webhooks.
 
+- `docs/platform-console.md` — GekkoSuite's own back office at `/platform` in the staff app (`1_0_32`): a separate
+  `platform_admin` login (own token scheme, like the dealer portal's; no roles), every client's sales/usage/setup read
+  one organization-stamped query at a time (no RLS bypass), onboarding a client in one transaction + owner invite, and
+  an audit log. Admins are created only by `deploy/8-platform-admin.ps1`. Next: TOTP, suspend, plan changes.
+
 - `docs/next-steps.md` — **start here when resuming the dealer-portal / B2B work**: what's built, the catalog
   decision (home store, made 2026-12-13), the remaining build steps, missing data (real stores/products, Lumen Labz, tier
   pricing), smaller follow-ups, and the going-live checklist (migrations, permissions, SMTP, secrets).

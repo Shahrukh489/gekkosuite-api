@@ -113,6 +113,43 @@ public abstract class BaseRepository
     }
 
     /// <summary>
+    /// Runs a SELECT returning one row or none on a platform table (platform_admin, platform_audit_log: no
+    /// tenant, no RLS). No tenant is stamped, so any tenant table it touched would show no rows — fails closed.
+    /// </summary>
+    /// <typeparam name="T">The row type.</typeparam>
+    /// <param name="sql">The SELECT to run.</param>
+    /// <param name="parameters">The query parameters.</param>
+    /// <returns>The row, or default when there is none.</returns>
+    protected Task<T?> QuerySingleOrDefaultPlatformAsync<T>(string sql, object? parameters = null)
+    {
+        return RunPlatformAsync(c => c.QuerySingleOrDefaultAsync<T>(sql, parameters));
+    }
+
+    /// <summary>
+    /// Runs a SELECT returning every matching row on a platform table (see QuerySingleOrDefaultPlatformAsync).
+    /// </summary>
+    /// <typeparam name="T">The row type.</typeparam>
+    /// <param name="sql">The SELECT to run.</param>
+    /// <param name="parameters">The query parameters.</param>
+    /// <returns>Every matching row.</returns>
+    protected Task<IEnumerable<T>> QueryPlatformAsync<T>(string sql, object? parameters = null)
+    {
+        return RunPlatformAsync(c => c.QueryAsync<T>(sql, parameters));
+    }
+
+    /// <summary>
+    /// Runs an INSERT/UPDATE on a platform table (see QuerySingleOrDefaultPlatformAsync). A write to a tenant
+    /// table here is rejected by its RLS WITH CHECK, since no tenant is set.
+    /// </summary>
+    /// <param name="sql">The statement to run.</param>
+    /// <param name="parameters">The query parameters.</param>
+    /// <returns>The number of rows affected.</returns>
+    protected Task<int> ExecutePlatformAsync(string sql, object? parameters = null)
+    {
+        return RunPlatformAsync(c => c.ExecuteAsync(sql, parameters));
+    }
+
+    /// <summary>
     /// Runs several statements in one org-scoped transaction, for writes that must land together but
     /// can't be one SQL statement (e.g. moving a partial unique flag from one row to another).
     /// </summary>
@@ -140,6 +177,23 @@ public abstract class BaseRepository
         {
             await connection.ExecuteAsync("SELECT set_config('app.current_store', @store, true)", new { store = storeId.Value.ToString() });
         }
+
+        var result = await query(connection);
+
+        await transaction.CommitAsync();
+        return result;
+    }
+
+    /// <summary>
+    /// Opens a connection + transaction with no tenant and no unscoped flag, for the platform tables.
+    /// </summary>
+    /// <typeparam name="TResult">What the query returns.</typeparam>
+    /// <param name="query">The query to run on the open connection.</param>
+    /// <returns>Whatever <paramref name="query"/> returns.</returns>
+    private async Task<TResult> RunPlatformAsync<TResult>(Func<NpgsqlConnection, Task<TResult>> query)
+    {
+        await using var connection = await _dataSource.OpenConnectionAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
 
         var result = await query(connection);
 

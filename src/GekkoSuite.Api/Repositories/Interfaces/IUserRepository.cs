@@ -60,4 +60,11 @@ public interface IUserRepository
     /// ConflictException if the new email is already taken.
     /// </summary>
     public Task<UserEntity?> UpdateUserAsync(UpdateUserDto dto, DateTimeOffset now);
+
+    /// <summary>
+    /// Stamps a staff sign-in time (usage insight for the platform console).
+    /// </summary>
+    /// <param name="organizationId">The user's org.</param>
+    /// <param name="userId">The user.</param>
+    public Task RecordLoginAsync(Guid organizationId, Guid userId);
 }

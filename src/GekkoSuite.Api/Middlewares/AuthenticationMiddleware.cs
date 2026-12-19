@@ -28,7 +28,10 @@ public class AuthenticationMiddleware
         // dealer request must not be turned away here for lacking a staff organization claim.
         var isDealerEndpoint = context.GetEndpoint()?.Metadata.GetMetadata<GekkoSuite.Api.Policies.DealerAuthenticatedAttribute>() is not null;
 
-        if (!isAnonymous && !isDealerEndpoint)
+        // Platform-console endpoints likewise: their own scheme and policy ([PlatformAuthenticated]).
+        var isPlatformEndpoint = context.GetEndpoint()?.Metadata.GetMetadata<GekkoSuite.Api.Policies.PlatformAuthenticatedAttribute>() is not null;
+
+        if (!isAnonymous && !isDealerEndpoint && !isPlatformEndpoint)
         {
             var route = $"{context.Request.Method} {context.Request.Path}";
 

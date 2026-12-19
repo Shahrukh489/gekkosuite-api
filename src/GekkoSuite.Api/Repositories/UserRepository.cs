@@ -395,4 +395,12 @@ public class UserRepository : BaseRepository, IUserRepository
 
         return QuerySingleOrDefaultAsync<UserEntity>(organizationId, sql, new { userId, organizationId });
     }
+
+    /// <inheritdoc />
+    public Task RecordLoginAsync(Guid organizationId, Guid userId)
+    {
+        const string sql = "UPDATE user_account SET last_login_at = now() WHERE user_id = @userId AND organization_id = @organizationId";
+
+        return ExecuteAsync(organizationId, sql, new { userId, organizationId });
+    }
 }
